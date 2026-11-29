@@ -1,133 +1,85 @@
 (function () {
-    const SUPABASE_URL = 'https://kuecacvhadqzywvkmauo.supabase.co';
+   const SUPABASE_URL = 'https://kuecacvhadqzywvkmauo.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_ijrPXf2ssOl-5usaMmSNgw_VNpkJkpI';
 
-    async function injectIntoShopSettings() {
+    async function initBannerSettings() {
         const cards = Array.from(document.querySelectorAll('div, form, section'));
         const settingsCard = cards.reverse().find(el =>
-            el.innerText &&
-            el.innerText.includes('দোকানের সাধারণ সেটিংস') &&
-            el.innerText.includes('সেটিংস আপডেট করুন') &&
-            el.offsetHeight < 800
+            el.innerText && el.innerText.includes('দোকানের সাধারণ সেটিংস') && el.innerText.includes('সেটিংস আপডেট করুন') && el.offsetHeight < 800
         );
-
         if (!settingsCard) return;
 
-        const updateBtn = Array.from(settingsCard.querySelectorAll('button')).find(btn =>
-            btn.innerText && btn.innerText.includes('সেটিংস আপডেট করুন')
-        );
-
+        const updateBtn = Array.from(settingsCard.querySelectorAll('button')).find(btn => btn.innerText.includes('সেটিংস আপডেট করুন'));
         if (!updateBtn) return;
 
-        const offerWrapper = document.createElement('div');
-        offerWrapper.style.cssText = 'margin-top: 15px; padding-top: 15px; border-top: 1px dashed #cbd5e1; margin-bottom: 15px;';
-        offerWrapper.innerHTML = `
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                <span style="font-weight: bold; color: #dc2626; font-size: 15px;">⏳ ধামাকা অফার ব্যানার ও টাইমার সেটিংস</span>
-                <span id="offer-auto-status" style="font-size: 12px; font-weight: bold; color: #16a34a;"></span>
+        const box = document.createElement('div');
+        box.style.cssText = 'margin: 15px 0; padding-top: 15px; border-top: 1px dashed #cbd5e1;';
+        box.innerHTML = `
+            <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+                <b style="color:#dc2626;">⏳ ধামাকা অফার ব্যানার সেটিংস</b>
+                <span id="offer-auto-status" style="font-size:12px; font-weight:bold;"></span>
             </div>
-            <div style="margin-bottom: 10px;">
-                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: bold; font-size: 14px; color: #1e293b;">
-                    <input type="checkbox" id="shop-offer-active" style="width: 17px; height: 17px;">
-                    অফার ব্যানার চালু রাখুন (On/Off)
-                </label>
-            </div>
-            <div style="margin-bottom: 10px;">
-                <label style="display: block; font-size: 13px; font-weight: bold; color: #334155; margin-bottom: 4px;">
-                    ব্যানারের মূল শিরোনাম (বড় লেখা):
-                </label>
-                <input type="text" id="shop-offer-text" placeholder="যেমন: friday special offer" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; box-sizing: border-box;">
-            </div>
-            <div style="margin-bottom: 10px;">
-                <label style="display: block; font-size: 13px; font-weight: bold; color: #334155; margin-bottom: 4px;">
-                    ব্যানারের নিচের বিবরণ (ছোট লেখা - খালি রাখলে দেখাবে না):
-                </label>
-                <textarea id="shop-offer-subtext" rows="2" placeholder="যেমন: সীমিত সময়ের জন্য! আজই অর্ডার করুন।" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; box-sizing: border-box;"></textarea>
-            </div>
-            <div>
-                <label style="display: block; font-size: 13px; font-weight: bold; color: #334155; margin-bottom: 4px;">
-                    অফার শেষ হওয়ার তারিখ ও সময়:
-                </label>
-                <input type="datetime-local" id="shop-offer-endtime" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; box-sizing: border-box;">
-            </div>
+            <label style="display:flex; gap:8px; font-weight:bold; margin-bottom:10px; cursor:pointer;">
+                <input type="checkbox" id="shop-offer-active"> অফার ব্যানার চালু রাখুন
+            </label>
+            <label style="font-size:12px; font-weight:bold; color:#b45309;">উপরের হলুদ ব্যাজের লেখা:</label>
+            <input type="text" id="shop-offer-badge" style="width:100%; padding:7px; margin:4px 0 10px; border:1px solid #fcd34d; background:#fffbeb; border-radius:6px; box-sizing:border-box;">
+            <label style="font-size:12px; font-weight:bold;">মূল শিরোনাম (বড় লেখা):</label>
+            <input type="text" id="shop-offer-text" style="width:100%; padding:7px; margin:4px 0 10px; border:1px solid #cbd5e1; border-radius:6px; box-sizing:border-box;">
+            <label style="font-size:12px; font-weight:bold;">নিচের বিবরণ (ছোট লেখা):</label>
+            <textarea id="shop-offer-subtext" rows="2" style="width:100%; padding:7px; margin:4px 0 10px; border:1px solid #cbd5e1; border-radius:6px; box-sizing:border-box;"></textarea>
+            <label style="font-size:12px; font-weight:bold;">ব্যানার শেষ হওয়ার তারিখ ও সময়:</label>
+            <input type="datetime-local" id="shop-offer-endtime" style="width:100%; padding:7px; margin-top:4px; border:1px solid #cbd5e1; border-radius:6px; box-sizing:border-box;">
         `;
+        updateBtn.parentNode.insertBefore(box, updateBtn);
 
-        updateBtn.parentNode.insertBefore(offerWrapper, updateBtn);
-
-        const activeInput = document.getElementById('shop-offer-active');
-        const textInput = document.getElementById('shop-offer-text');
-        const subtextInput = document.getElementById('shop-offer-subtext');
-        const timeInput = document.getElementById('shop-offer-endtime');
-        const statusSpan = document.getElementById('offer-auto-status');
+        const activeIn = document.getElementById('shop-offer-active');
+        const badgeIn = document.getElementById('shop-offer-badge');
+        const textIn = document.getElementById('shop-offer-text');
+        const subIn = document.getElementById('shop-offer-subtext');
+        const timeIn = document.getElementById('shop-offer-endtime');
+        const status = document.getElementById('offer-auto-status');
         let rowId = null;
 
-        try {
-            const res = await fetch(`${SUPABASE_URL}/rest/v1/shop_settings?select=id,offer_active,offer_end_time,promo_banner_text,promo_sub_text&limit=1`, {
-                headers: {
-                    'apikey': SUPABASE_ANON_KEY,
-                    'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
-                }
-            });
-            const data = await res.json();
-            if (Array.isArray(data) && data.length > 0) {
-                const current = data.shift();
-                rowId = current.id;
-                activeInput.checked = Boolean(current.offer_active);
-                if (current.promo_banner_text !== null) textInput.value = current.promo_banner_text;
-                if (current.promo_sub_text !== null) subtextInput.value = current.promo_sub_text;
-
-                if (current.offer_end_time) {
-                    const localDate = new Date(current.offer_end_time);
-                    localDate.setMinutes(localDate.getMinutes() - localDate.getTimezoneOffset());
-                    timeInput.value = localDate.toISOString().slice(0, 16);
-                }
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/shop_settings?select=id,offer_active,offer_end_time,promo_badge_text,promo_banner_text,promo_sub_text&limit=1`, {
+            headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': `Bearer ${SUPABASE_ANON_KEY}` }
+        });
+        const data = await res.json();
+        if (Array.isArray(data) && data.length > 0) {
+            const cur = data.shift();
+            rowId = cur.id;
+            activeIn.checked = Boolean(cur.offer_active);
+            if (cur.promo_badge_text) badgeIn.value = cur.promo_badge_text;
+            if (cur.promo_banner_text) textIn.value = cur.promo_banner_text;
+            if (cur.promo_sub_text) subIn.value = cur.promo_sub_text;
+            if (cur.offer_end_time) {
+                const d = new Date(cur.offer_end_time);
+                d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+                timeIn.value = d.toISOString().slice(0, 16);
             }
-        } catch (err) {
-            console.error("Offer settings load error:", err);
         }
 
-        async function saveOfferSettings() {
+        async function save() {
             if (!rowId) return;
-            statusSpan.style.color = '#d97706';
-            statusSpan.textContent = 'সেভ হচ্ছে...';
-
-            const endTimeVal = timeInput.value ? new Date(timeInput.value).toISOString() : null;
-
-            const response = await fetch(`${SUPABASE_URL}/rest/v1/shop_settings?id=eq.${rowId}`, {
+            status.style.color = '#d97706'; status.textContent = 'সেভ হচ্ছে...';
+            const ok = await fetch(`${SUPABASE_URL}/rest/v1/shop_settings?id=eq.${rowId}`, {
                 method: 'PATCH',
-                headers: {
-                    'apikey': SUPABASE_ANON_KEY,
-                    'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
-                    'Content-Type': 'application/json',
-                    'Prefer': 'return=minimal'
-                },
+                headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    offer_active: activeInput.checked,
-                    promo_banner_text: textInput.value,
-                    promo_sub_text: subtextInput.value,
-                    offer_end_time: endTimeVal
+                    offer_active: activeIn.checked,
+                    promo_badge_text: badgeIn.value,
+                    promo_banner_text: textIn.value,
+                    promo_sub_text: subIn.value,
+                    offer_end_time: timeIn.value ? new Date(timeIn.value).toISOString() : null
                 })
             });
-
-            if (response.ok) {
-                statusSpan.style.color = '#16a34a';
-                statusSpan.textContent = '✅ সেভ হয়েছে';
-            } else {
-                statusSpan.style.color = '#dc2626';
-                statusSpan.textContent = '❌ সেভ হয়নি';
-            }
+            status.style.color = ok.ok ? '#16a34a' : '#dc2626';
+            status.textContent = ok.ok ? '✅ সেভ হয়েছে' : '❌ ব্যর্থ';
         }
 
-        activeInput.addEventListener('change', saveOfferSettings);
-        textInput.addEventListener('change', saveOfferSettings);
-        subtextInput.addEventListener('change', saveOfferSettings);
-        timeInput.addEventListener('change', saveOfferSettings);
-        updateBtn.addEventListener('mousedown', saveOfferSettings);
+        [activeIn, badgeIn, textIn, subIn, timeIn].forEach(el => el.addEventListener('change', save));
+        updateBtn.addEventListener('mousedown', save);
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', injectIntoShopSettings);
-    } else {
-        injectIntoShopSettings();
-    }
+    document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', initBannerSettings) : initBannerSettings();
 })();
