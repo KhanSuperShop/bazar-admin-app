@@ -34,9 +34,15 @@
             </div>
             <div style="margin-bottom: 10px;">
                 <label style="display: block; font-size: 13px; font-weight: bold; color: #334155; margin-bottom: 4px;">
-                    অফার ব্যানারের লেখা (যা লিখতে চান):
+                    ব্যানারের মূল শিরোনাম (বড় লেখা):
                 </label>
-                <textarea id="shop-offer-text" rows="2" placeholder="যেমন: ধামাকা অফার for friday" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; box-sizing: border-box;"></textarea>
+                <input type="text" id="shop-offer-text" placeholder="যেমন: friday special offer" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; box-sizing: border-box;">
+            </div>
+            <div style="margin-bottom: 10px;">
+                <label style="display: block; font-size: 13px; font-weight: bold; color: #334155; margin-bottom: 4px;">
+                    ব্যানারের নিচের বিবরণ (ছোট লেখা - খালি রাখলে দেখাবে না):
+                </label>
+                <textarea id="shop-offer-subtext" rows="2" placeholder="যেমন: সীমিত সময়ের জন্য! আজই অর্ডার করুন।" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; box-sizing: border-box;"></textarea>
             </div>
             <div>
                 <label style="display: block; font-size: 13px; font-weight: bold; color: #334155; margin-bottom: 4px;">
@@ -50,12 +56,13 @@
 
         const activeInput = document.getElementById('shop-offer-active');
         const textInput = document.getElementById('shop-offer-text');
+        const subtextInput = document.getElementById('shop-offer-subtext');
         const timeInput = document.getElementById('shop-offer-endtime');
         const statusSpan = document.getElementById('offer-auto-status');
         let rowId = null;
 
         try {
-            const res = await fetch(`${SUPABASE_URL}/rest/v1/shop_settings?select=id,offer_active,offer_end_time,promo_banner_text&limit=1`, {
+            const res = await fetch(`${SUPABASE_URL}/rest/v1/shop_settings?select=id,offer_active,offer_end_time,promo_banner_text,promo_sub_text&limit=1`, {
                 headers: {
                     'apikey': SUPABASE_ANON_KEY,
                     'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
@@ -66,7 +73,8 @@
                 const current = data.shift();
                 rowId = current.id;
                 activeInput.checked = Boolean(current.offer_active);
-                if (current.promo_banner_text) textInput.value = current.promo_banner_text;
+                if (current.promo_banner_text !== null) textInput.value = current.promo_banner_text;
+                if (current.promo_sub_text !== null) subtextInput.value = current.promo_sub_text;
 
                 if (current.offer_end_time) {
                     const localDate = new Date(current.offer_end_time);
@@ -96,6 +104,7 @@
                 body: JSON.stringify({
                     offer_active: activeInput.checked,
                     promo_banner_text: textInput.value,
+                    promo_sub_text: subtextInput.value,
                     offer_end_time: endTimeVal
                 })
             });
@@ -111,6 +120,7 @@
 
         activeInput.addEventListener('change', saveOfferSettings);
         textInput.addEventListener('change', saveOfferSettings);
+        subtextInput.addEventListener('change', saveOfferSettings);
         timeInput.addEventListener('change', saveOfferSettings);
         updateBtn.addEventListener('mousedown', saveOfferSettings);
     }
