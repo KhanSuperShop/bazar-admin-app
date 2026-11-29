@@ -36,7 +36,7 @@
                 <label style="display: block; font-size: 13px; font-weight: bold; color: #334155; margin-bottom: 4px;">
                     অফার ব্যানারের লেখা (যা লিখতে চান):
                 </label>
-                <textarea id="shop-offer-text" rows="2" placeholder="যেমন: 🔥 ধামাকা অফার only friday" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; box-sizing: border-box;"></textarea>
+                <textarea id="shop-offer-text" rows="2" placeholder="যেমন: ধামাকা অফার for friday" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; box-sizing: border-box;"></textarea>
             </div>
             <div>
                 <label style="display: block; font-size: 13px; font-weight: bold; color: #334155; margin-bottom: 4px;">
@@ -54,9 +54,8 @@
         const statusSpan = document.getElementById('offer-auto-status');
         let rowId = null;
 
-        // ১. বর্তমান তথ্য লোড করা
         try {
-            const res = await fetch(`${SUPABASE_URL}/rest/v1/shop_settings?select=id,offer_active,offer_end_time,offer_text&limit=1`, {
+            const res = await fetch(`${SUPABASE_URL}/rest/v1/shop_settings?select=id,offer_active,offer_end_time,promo_banner_text&limit=1`, {
                 headers: {
                     'apikey': SUPABASE_ANON_KEY,
                     'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
@@ -67,7 +66,7 @@
                 const current = data.shift();
                 rowId = current.id;
                 activeInput.checked = Boolean(current.offer_active);
-                if (current.offer_text) textInput.value = current.offer_text;
+                if (current.promo_banner_text) textInput.value = current.promo_banner_text;
 
                 if (current.offer_end_time) {
                     const localDate = new Date(current.offer_end_time);
@@ -79,7 +78,6 @@
             console.error("Offer settings load error:", err);
         }
 
-        // ২. অটো সেভ ফাংশন (পরিবর্তন করলেই সাথে সাথে সেভ হবে, রিলোডের অপেক্ষা করবে না)
         async function saveOfferSettings() {
             if (!rowId) return;
             statusSpan.style.color = '#d97706';
@@ -97,7 +95,7 @@
                 },
                 body: JSON.stringify({
                     offer_active: activeInput.checked,
-                    offer_text: textInput.value,
+                    promo_banner_text: textInput.value,
                     offer_end_time: endTimeVal
                 })
             });
@@ -107,11 +105,10 @@
                 statusSpan.textContent = '✅ সেভ হয়েছে';
             } else {
                 statusSpan.style.color = '#dc2626';
-                statusSpan.textContent = '❌ সেভ হয়নি (RLS চেক করুন)';
+                statusSpan.textContent = '❌ সেভ হয়নি';
             }
         }
 
-        // টিক চিহ্ন, লেখা বা সময় পরিবর্তন করলেই অটো সেভ হবে + বাটন চাপলেও সেভ হবে
         activeInput.addEventListener('change', saveOfferSettings);
         textInput.addEventListener('change', saveOfferSettings);
         timeInput.addEventListener('change', saveOfferSettings);
