@@ -2,18 +2,19 @@
    const SUPABASE_URL = 'https://kuecacvhadqzywvkmauo.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_ijrPXf2ssOl-5usaMmSNgw_VNpkJkpI';
 
-    const waitCard = setInterval(() => {
-        const cards = Array.from(document.querySelectorAll('div, form, section'));
-        const quickCard = cards.reverse().find(el =>
-            el.innerText && el.innerText.includes('দ্রুত দাম, ছাড় (%) ও স্টক আপডেট') && el.offsetHeight < 700
+    const waitBtn = setInterval(() => {
+        // সরাসরি "দাম, ছাড় ও স্টক আপডেট করুন" বাটনটি খুঁজে বের করা
+        const saveBtn = Array.from(document.querySelectorAll('button')).find(b =>
+            b.innerText && b.innerText.includes('দাম, ছাড় ও স্টক আপডেট করুন')
         );
-        if (!quickCard) return;
+        if (!saveBtn) return;
 
-        const selectEl = quickCard.querySelector('select');
-        const saveBtn = Array.from(quickCard.querySelectorAll('button')).find(b => b.innerText.includes('দাম, ছাড় ও স্টক আপডেট করুন'));
-        if (!selectEl || !saveBtn) return;
+        // বাটনটির প্যারেন্ট কার্ড এবং ভেতরের সিলেক্ট ড্রপডাউন খুঁজে বের করা
+        const quickCard = saveBtn.closest('div, form, section');
+        const selectEl = quickCard ? quickCard.querySelector('select') : null;
+        if (!selectEl) return;
 
-        clearInterval(waitCard); // কার্ড পাওয়া গেছে, অপেক্ষা বন্ধ
+        clearInterval(waitBtn);
 
         const box = document.createElement('div');
         box.style.cssText = 'margin: 12px 0; padding: 10px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px;';
