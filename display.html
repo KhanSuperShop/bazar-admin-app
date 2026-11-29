@@ -565,7 +565,7 @@
                     const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(part)}&tl=bn&client=tw-ob`;
                     const player = document.getElementById('bangla-tts-player');
                     player.src = ttsUrl;
-                    player.playbackRate = 0.95;
+                    player.playbackRate = 0.85;
 
                     player.onended = playNextChunk;
                     player.onerror = () => {
@@ -618,7 +618,7 @@
             } else {
                 speech.lang = 'bn-BD';
             }
-            speech.rate = 0.88;
+            speech.rate = 0.8;
             speech.onend = onDone;
             speech.onerror = onDone;
             window.speechSynthesis.speak(speech);
