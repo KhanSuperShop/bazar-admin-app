@@ -12,7 +12,7 @@
         clearInterval(waitSettings);
 
         const couponCard = document.createElement('div');
-        couponCard.style.cssText = 'background: #ffffff; border: 2px solid #7c3aed; border-radius: 10px; padding: 16px; margin: 16px auto; max-width: 100%; box-shadow: 0 4px 10px rgba(0,0,0,0.06); font-family: Arial, sans-serif;';
+        couponCard.style.cssText = 'background: #ffffff; border: 2px solid #7c3aed; border-radius: 10px; padding: 16px; margin: 0 0 16px 0; max-width: 100%; box-shadow: 0 4px 10px rgba(0,0,0,0.06); font-family: Arial, sans-serif;';
         couponCard.innerHTML = `
             <h3 style="margin: 0 0 12px 0; color: #6d28d9; font-size: 16px;">🎟️ প্রোমো কোড / কুপন ম্যানেজমেন্ট</h3>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 10px;">
@@ -30,7 +30,13 @@
             <div id="cp-list" style="margin-top: 12px;"></div>
         `;
 
-        targetCard.insertAdjacentElement('afterend', couponCard);
+        // বাম কলামের একদম উপরে বসানো
+        const leftColumn = targetCard.parentElement;
+        if (leftColumn) {
+            leftColumn.insertBefore(couponCard, leftColumn.firstChild);
+        } else {
+            targetCard.insertAdjacentElement('beforebegin', couponCard);
+        }
 
         const listBox = document.getElementById('cp-list');
         const addBtn = document.getElementById('cp-add-btn');
