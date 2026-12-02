@@ -1,10 +1,9 @@
-/* admin-pro-addon.js - খান সুপার শপ এডমিন প্রো আপগ্রেড (১০০% কম্প্যাটিবল) */
+/* admin-pro-addon.js - খান সুপার শপ এডমিন প্রো আপগ্রেড */
 (function () {
   let allFetchedOrders = [];
-  let currentOrderFilter = "ALL"; // ALL, POS, ONLINE
+  let currentOrderFilter = "ALL";
   let cachedCreds = null;
 
-  // admin-core.js থেকে আপনার আসল Supabase URL ও Key অটোমেটিক বের করা
   async function getCreds() {
     if (cachedCreds) return cachedCreds;
     try {
@@ -20,7 +19,6 @@
     return null;
   }
 
-  // ১. ড্যাশবোর্ডে "মোট বাকি পাওনা" কার্ড, ফিল্টার বাটন ও বাকি খাতা যোগ করা
   function injectAdminProUI() {
     const monthSalesEl = document.getElementById("month-sales");
     if (monthSalesEl) {
@@ -29,10 +27,7 @@
         const dueCard = document.createElement("div");
         dueCard.id = "total-due-card";
         dueCard.style.cssText = "flex: 1; min-width: 140px; background: #dc3545; color: white; padding: 15px; border-radius: 8px; text-align: center; box-shadow: 0 2px 5px rgba(0,0,0,0.1);";
-        dueCard.innerHTML = `
-          <div style="font-size: 14px; margin-bottom: 6px; font-weight: 500;">মোট বাকি পাওনা</div>
-          <div style="font-size: 24px; font-weight: bold;">৳ <span id="admin-total-due">0</span></div>
-        `;
+        dueCard.innerHTML = '<div style="font-size: 14px; margin-bottom: 6px; font-weight: 500;">মোট বাকি পাওনা</div><div style="font-size: 24px; font-weight: bold;">৳ <span id="admin-total-due">0</span></div>';
         cardsRow.appendChild(dueCard);
       }
     }
@@ -84,8 +79,6 @@
       }
     }
   }
-
-  // ২. অর্ডারগুলো লোড ও POS/Online ফিল্টার করা
   async function fetchAndEnhanceOrders() {
     const creds = await getCreds();
     if (!creds) return;
@@ -132,30 +125,25 @@
     tbody.innerHTML = list.map(o => {
       const isPOS = String(o.delivery_address || "").trim() === "POS Counter";
       const itemsList = Array.isArray(o.items)
-        ? o.items.map(i => `${i.title || i.name} (${i.quantity || i.qty}x)`).join(", ")
+        ? o.items.map(i => (i.title || i.name) + " (" + (i.quantity || i.qty) + "x)").join(", ")
         : "";
-      const payBadge = o.payment_method ? `<br><span style="background:#e3f2fd; color:#0d47a1; font-size:11px; padding:2px 5px; border-radius:3px;">💳 ${o.payment_method}</span>` : "";
-      const dueBadge = Number(o.due_amount) > 0 ? `<br><span style="background:#ffebee; color:#c62828; font-size:11px; padding:2px 5px; border-radius:3px; font-weight:bold;">বাকি: ৳${o.due_amount}</span>` : "";
+      const payBadge = o.payment_method ? '<br><span style="background:#e3f2fd; color:#0d47a1; font-size:11px; padding:2px 5px; border-radius:3px;">💳 ' + o.payment_method + '</span>' : "";
+      const dueBadge = Number(o.due_amount) > 0 ? '<br><span style="background:#ffebee; color:#c62828; font-size:11px; padding:2px 5px; border-radius:3px; font-weight:bold;">বাকি: ৳' + o.due_amount + '</span>' : "";
       const sourceBadge = isPOS
         ? '<span style="background:#e8f5e9; color:#2e7d32; font-size:11px; padding:2px 5px; border-radius:3px; font-weight:bold;">🏪 POS</span>'
         : '<span style="background:#fff3e0; color:#e65100; font-size:11px; padding:2px 5px; border-radius:3px;">🌐 Online</span>';
 
-      return `
-        <tr>
-          <td style="padding:8px; border:1px solid #ddd;"><strong>${o.customer_name || "সরাসরি ক্রেতা"}</strong><br>${sourceBadge}</td>
-          <td style="padding:8px; border:1px solid #ddd;">${o.phone_number || "-"}</td>
-          <td style="padding:8px; border:1px solid #ddd;">${o.delivery_address || "-"}</td>
-          <td style="padding:8px; border:1px solid #ddd; font-size:13px;">${itemsList}</td>
-          <td style="padding:8px; border:1px solid #ddd;"><strong>৳${o.total_amount}</strong>${payBadge}${dueBadge}</td>
-          <td style="padding:8px; border:1px solid #ddd; text-align:center;">
-            <span style="color:${o.status === 'Confirmed' ? '#28a745' : '#ff9800'}; font-weight:bold; font-size:12px;">${o.status || 'Pending'}</span>
-          </td>
-        </tr>
-      `;
+      return '<tr>' +
+        '<td style="padding:8px; border:1px solid #ddd;"><strong>' + (o.customer_name || "সরাসরি ক্রেতা") + '</strong><br>' + sourceBadge + '</td>' +
+        '<td style="padding:8px; border:1px solid #ddd;">' + (o.phone_number || "-") + '</td>' +
+        '<td style="padding:8px; border:1px solid #ddd;">' + (o.delivery_address || "-") + '</td>' +
+        '<td style="padding:8px; border:1px solid #ddd; font-size:13px;">' + itemsList + '</td>' +
+        '<td style="padding:8px; border:1px solid #ddd;"><strong>৳' + o.total_amount + '</strong>' + payBadge + dueBadge + '</td>' +
+        '<td style="padding:8px; border:1px solid #ddd; text-align:center;"><span style="color:' + (o.status === 'Confirmed' ? '#28a745' : '#ff9800') + '; font-weight:bold; font-size:12px;">' + (o.status || 'Pending') + '</span></td>' +
+      '</tr>';
     }).join("");
   }
 
-  // ৩. বাকি খাতা (Due Ledger) লোড ও পরিশোধ
   window.kssLoadAdminDueLedger = async function () {
     const tbody = document.getElementById("admin-due-tbody");
     const totalDueEl = document.getElementById("admin-total-due");
@@ -178,41 +166,42 @@
       return;
     }
 
-    tbody.innerHTML = dues.map(d => `
-      <tr>
-        <td style="padding:8px; border:1px solid #ddd;">#${d.memo_no || "-"}</td>
-        <td style="padding:8px; border:1px solid #ddd;"><strong>${d.customer_name}</strong></td>
-        <td style="padding:8px; border:1px solid #ddd;">${d.phone_number || "-"}</td>
-        <td style="padding:8px; border:1px solid #ddd;">${new Date(d.created_at).toLocaleDateString("bn-BD")}</td>
-        <td style="padding:8px; border:1px solid #ddd; color:#dc3545; font-weight:bold;">৳${d.due_amount}</td>
-`).join("");
-};
-window.kssAdminMarkDuePaid = async function (id) {
-if (!confirm("কাস্টমার কি সম্পূর্ণ বাকি টাকা পরিশোধ করেছেন?")) return;
-const creds = await getCreds();
-if (!creds) return;
-await fetch(${creds.url}/rest/v1/pos_due_ledger?id=eq.${id}, {
-method: "PATCH",
-headers: {
-"apikey": creds.key,
-"Authorization": Bearer ${creds.key},
-"Content-Type": "application/json"
-},
-body: JSON.stringify({ status: "Paid" })
-});
-kssLoadAdminDueLedger();
-};
-const origLoadOrders = window.loadOrders;
-window.loadOrders = function () {
-if (typeof origLoadOrders === "function") origLoadOrders();
-setTimeout(fetchAndEnhanceOrders, 600);
-kssLoadAdminDueLedger();
-};
-window.addEventListener("DOMContentLoaded", function () {
-injectAdminProUI();
-setTimeout(() => {
-fetchAndEnhanceOrders();
-kssLoadAdminDueLedger();
-}, 1500);
-});
+    tbody.innerHTML = dues.map(d =>
+      '<tr>' +
+        '<td style="padding:8px; border:1px solid #ddd;">#' + (d.memo_no || "-") + '</td>' +
+        '<td style="padding:8px; border:1px solid #ddd;"><strong>' + d.customer_name + '</strong></td>' +
+        '<td style="padding:8px; border:1px solid #ddd;">' + (d.phone_number || "-") + '</td>' +
+        '<td style="padding:8px; border:1px solid #ddd;">' + new Date(d.created_at).toLocaleDateString("bn-BD") + '</td>' +
+        '<td style="padding:8px; border:1px solid #ddd; color:#dc3545; font-weight:bold;">৳' + d.due_amount + '</td>' +
+        '<td style="padding:8px; border:1px solid #ddd; text-align:center;"><button type="button" onclick="kssAdminMarkDuePaid(' + d.id + ')" style="background:#28a745; color:white; border:none; padding:5px 10px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold;">✅ পরিশোধ</button></td>' +
+      '</tr>'
+    ).join("");
+  };
+
+  window.kssAdminMarkDuePaid = async function (id) {
+    if (!confirm("কাস্টমার কি সম্পূর্ণ বাকি টাকা পরিশোধ করেছেন?")) return;
+    const creds = await getCreds();
+    if (!creds) return;
+    await fetch(creds.url + "/rest/v1/pos_due_ledger?id=eq." + id, {
+      method: "PATCH",
+      headers: { "apikey": creds.key, "Authorization": "Bearer " + creds.key, "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "Paid" })
+    });
+    kssLoadAdminDueLedger();
+  };
+
+  const origLoadOrders = window.loadOrders;
+  window.loadOrders = function () {
+    if (typeof origLoadOrders === "function") origLoadOrders();
+    setTimeout(fetchAndEnhanceOrders, 600);
+    kssLoadAdminDueLedger();
+  };
+
+  window.addEventListener("DOMContentLoaded", function () {
+    injectAdminProUI();
+    setTimeout(() => {
+      fetchAndEnhanceOrders();
+      kssLoadAdminDueLedger();
+    }, 1500);
+  });
 })();
