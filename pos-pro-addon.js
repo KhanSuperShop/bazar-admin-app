@@ -137,8 +137,21 @@
     saveSettings();
   };
 
-  window.kssHoldCart = function () {
-    if (!window.cart || window.cart.length === 0) return alert("কার্টে কোনো পণ্য নেই!");
+    window.kssHoldCart = function () {
+    const rows = document.querySelectorAll("#cart-items tr");
+    if (rows.length === 0) return alert("কার্টে কোনো পণ্য নেই!");
+
+    const items = [];
+    rows.forEach(tr => {
+      const tds = tr.querySelectorAll("td");
+      if (tds.length >= 3) {
+        const name = tds[0].innerText.trim();
+        const price = Number(tds[1].innerText.replace(/[^\d.-]/g, "")) || 0;
+        const qty = Number(tds[2].querySelector("input")?.value) || 1;
+        items.push({ name: name, price: price, qty: qty });
+      }
+    });
+
     const cName = document.getElementById("customerName")?.value || "সরাসরি ক্রেতা";
     const cPhone = document.getElementById("customerPhone")?.value || "";
     heldCarts.push({
@@ -146,9 +159,10 @@
       time: new Date().toLocaleTimeString("bn-BD", { hour: "2-digit", minute: "2-digit" }),
       customerName: cName,
       customerPhone: cPhone,
-      items: JSON.parse(JSON.stringify(window.cart)),
+      items: items,
       discount: document.getElementById("discountInput")?.value || 0
     });
+
     localStorage.setItem("kss_held_carts", JSON.stringify(heldCarts));
     document.getElementById("kssHoldCount").innerText = heldCarts.length;
     if (typeof window.clearCart === "function") window.clearCart();
@@ -156,7 +170,6 @@
     document.getElementById("customerPhone").value = "";
     alert("বিলটি হোল্ড (Hold) করা হয়েছে!");
   };
-
   window.kssOpenHeldModal = function () {
     const list = document.getElementById("kssHoldList");
     if (heldCarts.length === 0) {
