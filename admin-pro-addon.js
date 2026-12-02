@@ -3,11 +3,23 @@
   let allFetchedOrders = [];
   let currentOrderFilter = "ALL"; // ALL, POS, ONLINE
 
-  // বিদ্যমান Supabase ক্লায়েন্ট খুঁজে বের করা
+   // বিদ্যমান Supabase ক্লায়েন্ট বা ক্রেডেনশিয়াল খুঁজে বের করা
   function getDB() {
-    return window.supabaseClient || window._supabase || window.db || (window.supabase && typeof window.supabase.from === "function" ? window.supabase : null);
+    if (window.supabaseClient) return window.supabaseClient;
+    if (window._supabase) return window._supabase;
+    if (window.db && typeof window.db.from === "function") return window.db;
+    if (typeof supabase !== "undefined" && typeof supabase.from === "function") return supabase;
+    // যদি supabase.js-এ URL এবং KEY ভেরিয়েবল থাকে তা দিয়ে ক্লায়েন্ট তৈরি
+    if (window.supabase && typeof window.supabase.createClient === "function") {
+      const u = window.SUPABASE_URL || window.supabaseUrl;
+      const k = window.SUPABASE_ANON_KEY || window.SUPABASE_KEY || window.supabaseKey;
+      if (u && k) {
+        window._kss_db = window.supabase.createClient(u, k);
+        return window._kss_db;
+      }
+    }
+    return null;
   }
-
   // ১. ড্যাশবোর্ডে "মোট বাকি পাওনা" কার্ড এবং অর্ডার ফিল্টার বাটন যোগ করা
   function injectAdminProUI() {
     const monthSalesEl = document.getElementById("month-sales");
