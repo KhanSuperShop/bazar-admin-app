@@ -194,17 +194,40 @@
   window.kssRestoreHold = function (idx) {
     const data = heldCarts[idx];
     if (!data) return;
-    window.cart = data.items;
-    document.getElementById("customerName").value = data.customerName;
-    document.getElementById("customerPhone").value = data.customerPhone;
-    document.getElementById("discountInput").value = data.discount;
+
+    if (typeof window.clearCart === "function") window.clearCart();
+    document.getElementById("customerName").value = data.customerName || "সরাসরি ক্রেতা";
+    document.getElementById("customerPhone").value = data.customerPhone || "";
+
+    const savedProducts = JSON.parse(localStorage.getItem("pos_products") || "[]");
+
+    data.items.forEach(item => {
+      const itemName = String(item.name || "").trim();
+      const found = savedProducts.find(p => p.title !== null && p.title !== undefined && String(p.title).trim() === itemName);
+      
+      if (found && typeof window.addToCart === "function") {
+        for (let i = 0; i < item.qty; i++) {
+          window.addToCart(found.id);
+        }
+      } else {
+        const quickPrice = document.getElementById("quickPriceInput");
+        const quickQty = document.getElementById("quickQtyInput");
+        if (quickPrice && quickQty && typeof window.addQuickItem === "function") {
+          quickPrice.value = item.price;
+          quickQty.value = item.qty;
+          window.addQuickItem();
+        }
+      }
+    });
+
+    document.getElementById("discountInput").value = data.discount || 0;
+    if (typeof window.updateBill === "function") window.updateBill();
+
     heldCarts.splice(idx, 1);
     localStorage.setItem("kss_held_carts", JSON.stringify(heldCarts));
     document.getElementById("kssHoldCount").innerText = heldCarts.length;
     document.getElementById("kssHoldModal").style.display = "none";
-    if (typeof window.renderCart === "function") window.renderCart();
   };
-
   window.kssDeleteHold = function (idx) {
     heldCarts.splice(idx, 1);
     localStorage.setItem("kss_held_carts", JSON.stringify(heldCarts));
