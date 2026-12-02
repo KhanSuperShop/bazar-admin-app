@@ -1,4 +1,4 @@
-/* admin-pro-addon.js - খান সুপার শপ এডমিন প্রো আপগ্রেড */
+/* admin-pro-addon.js - বাকি খাতা উপরে + অরিজিনাল প্রিন্ট ডিজাইন */
 (function () {
   let allFetchedOrders = [];
   let currentOrderFilter = "ALL";
@@ -32,26 +32,14 @@
       }
     }
 
-    const ordersTable = document.getElementById("orders-table");
-    if (ordersTable && !document.getElementById("kss-order-filters")) {
-      const filterBar = document.createElement("div");
-      filterBar.id = "kss-order-filters";
-      filterBar.style.cssText = "display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;";
-      filterBar.innerHTML = `
-        <button type="button" onclick="kssFilterOrders('ALL', this)" class="kss-fbtn active" style="padding:6px 12px; border:none; border-radius:5px; font-weight:bold; cursor:pointer; background:#28a745; color:white;">📋 সব অর্ডার</button>
-        <button type="button" onclick="kssFilterOrders('POS', this)" class="kss-fbtn" style="padding:6px 12px; border:1px solid #ccc; border-radius:5px; font-weight:bold; cursor:pointer; background:#f8f9fa; color:#333;">🏪 POS কাউন্টার বিক্রি</button>
-        <button type="button" onclick="kssFilterOrders('ONLINE', this)" class="kss-fbtn" style="padding:6px 12px; border:1px solid #ccc; border-radius:5px; font-weight:bold; cursor:pointer; background:#f8f9fa; color:#333;">🌐 অনলাইন অর্ডার</button>
-      `;
-      ordersTable.parentNode.insertBefore(filterBar, ordersTable);
-    }
-
+    // বাকি খাতা ডান কলামের একদম উপরে যুক্ত করা
     const productListEl = document.getElementById("admin-product-list");
     if (productListEl && !document.getElementById("kss-admin-due-box")) {
       const rightColumn = productListEl.closest("div[style*='flex: 1.6']");
       if (rightColumn) {
         const dueBox = document.createElement("div");
         dueBox.id = "kss-admin-due-box";
-        dueBox.style.cssText = "background-color: #fff; padding: 20px; border-radius: 8px; border: 1px solid #ddd;";
+        dueBox.style.cssText = "background-color: #fff; padding: 20px; border-radius: 8px; border: 2px solid #dc3545;";
         dueBox.innerHTML = `
           <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #dc3545; padding-bottom: 10px;">
             <h2 style="margin: 0; color: #dc3545;">📒 কাস্টমার বাকি খাতা (POS ও অনলাইন)</h2>
@@ -75,10 +63,24 @@
             </table>
           </div>
         `;
-        rightColumn.insertBefore(dueBox, rightColumn.children[1]);
+        rightColumn.insertBefore(dueBox, rightColumn.firstElementChild);
       }
     }
+
+    const ordersTable = document.getElementById("orders-table");
+    if (ordersTable && !document.getElementById("kss-order-filters")) {
+      const filterBar = document.createElement("div");
+      filterBar.id = "kss-order-filters";
+      filterBar.style.cssText = "display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;";
+      filterBar.innerHTML = `
+        <button type="button" onclick="kssFilterOrders('ALL', this)" class="kss-fbtn active" style="padding:6px 12px; border:none; border-radius:5px; font-weight:bold; cursor:pointer; background:#28a745; color:white;">📋 সব অর্ডার</button>
+        <button type="button" onclick="kssFilterOrders('POS', this)" class="kss-fbtn" style="padding:6px 12px; border:1px solid #ccc; border-radius:5px; font-weight:bold; cursor:pointer; background:#f8f9fa; color:#333;">🏪 POS কাউন্টার বিক্রি</button>
+        <button type="button" onclick="kssFilterOrders('ONLINE', this)" class="kss-fbtn" style="padding:6px 12px; border:1px solid #ccc; border-radius:5px; font-weight:bold; cursor:pointer; background:#f8f9fa; color:#333;">🌐 অনলাইন অর্ডার</button>
+      `;
+      ordersTable.parentNode.insertBefore(filterBar, ordersTable);
+    }
   }
+
   async function fetchAndEnhanceOrders() {
     const creds = await getCreds();
     if (!creds) return;
@@ -93,20 +95,16 @@
   window.kssFilterOrders = function (type, btn) {
     currentOrderFilter = type;
     document.querySelectorAll(".kss-fbtn").forEach(b => {
-      b.style.background = "#f8f9fa";
-      b.style.color = "#333";
-      b.style.border = "1px solid #ccc";
+      b.style.background = "#f8f9fa"; b.style.color = "#333"; b.style.border = "1px solid #ccc";
     });
     if (btn) {
-      btn.style.background = "#28a745";
-      btn.style.color = "white";
-      btn.style.border = "none";
+      btn.style.background = "#28a745"; btn.style.color = "white"; btn.style.border = "none";
     }
     if (allFetchedOrders.length === 0) fetchAndEnhanceOrders();
     else renderFilteredOrders();
   };
 
-    function renderFilteredOrders() {
+  function renderFilteredOrders() {
     const tbody = document.getElementById("orders-tbody");
     if (!tbody) return;
 
@@ -133,6 +131,8 @@
         ? '<span style="background:#e8f5e9; color:#2e7d32; font-size:11px; padding:2px 5px; border-radius:3px; font-weight:bold;">🏪 POS</span>'
         : '<span style="background:#fff3e0; color:#e65100; font-size:11px; padding:2px 5px; border-radius:3px;">🌐 Online</span>';
 
+      // মূল invoice-qr.js এর ফাংশন কল করা
+      const safeOrderJson = encodeURIComponent(JSON.stringify(o));
       const completeBtn = o.status !== "Confirmed"
         ? '<button type="button" onclick="if(typeof markOrderConfirmed===\'function\') markOrderConfirmed(' + o.id + '); else if(typeof updateOrderStatus===\'function\') updateOrderStatus(' + o.id + ', \'Confirmed\');" style="background:#dc3545; color:white; border:none; padding:4px 8px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold; width:100%; margin-top:4px;">✓ সম্পন্ন</button>'
         : '<div style="color:#28a745; font-weight:bold; font-size:11px; margin-top:4px;">✅ সম্পন্ন</div>';
@@ -143,25 +143,29 @@
         '<td style="padding:8px; border:1px solid #ddd;">' + (o.delivery_address || "-") + '</td>' +
         '<td style="padding:8px; border:1px solid #ddd; font-size:13px;">' + itemsList + '</td>' +
         '<td style="padding:8px; border:1px solid #ddd;"><strong>৳' + o.total_amount + '</strong>' + payBadge + dueBadge + '</td>' +
-        '<td style="padding:8px; border:1px solid #ddd; text-align:center; min-width:80px;">' +
-          '<button type="button" onclick="kssPrintOrderById(' + o.id + ')" style="background:#007bff; color:white; border:none; padding:4px 8px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold; width:100%;">🖨️ প্রিন্ট</button>' +
+        '<td style="padding:8px; border:1px solid #ddd; text-align:center; min-width:85px;">' +
+          '<button type="button" onclick="kssTriggerOriginalPrint(\'' + safeOrderJson + '\')" style="background:#007bff; color:white; border:none; padding:4px 8px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold; width:100%;">🖨️ প্রিন্ট</button>' +
           completeBtn +
         '</td>' +
       '</tr>';
     }).join("");
   }
 
-  // অ্যাডমিন ইনভয়েস প্রিন্ট ফাংশন (মূল invoice-qr.js অথবা বিল্ট-ইন রিসিট)
-  window.kssPrintOrderById = function (id) {
-    if (typeof window.printInvoice === "function") return window.printInvoice(id);
-    if (typeof window.openInvoiceModal === "function") return window.openInvoiceModal(id);
-    const o = allFetchedOrders.find(x => x.id == id);
-    if (!o) return;
-    const win = window.open("", "_blank", "width=400,height=600");
-    const itemsHtml = Array.isArray(o.items) ? o.items.map(i => `<tr><td>${i.title || i.name}</td><td style="text-align:center;">${i.quantity || i.qty}</td><td style="text-align:right;">৳${(i.price || 0) * (i.quantity || i.qty || 1)}</td></tr>`).join("") : "";
-    win.document.write(`<html><body style="font-family:sans-serif;padding:15px;max-width:320px;margin:auto;"><h2 style="text-align:center;color:#28a745;margin:0;">খান সুপার শপ</h2><p style="text-align:center;font-size:12px;margin:4px 0;">ইনভয়েস #${o.id} | ${new Date(o.created_at).toLocaleDateString('bn-BD')}</p><hr><p style="font-size:13px;"><strong>গ্রাহক:</strong> ${o.customer_name}<br><strong>মোবাইল:</strong> ${o.phone_number || '-'}<br><strong>ঠিকানা:</strong> ${o.delivery_address || '-'}</p><table style="width:100%;font-size:13px;border-collapse:collapse;"><thead><tr style="border-bottom:1px solid #000;"><th style="text-align:left;">পণ্য</th><th>পরিমাণ</th><th style="text-align:right;">দাম</th></tr></thead><tbody>${itemsHtml}</tbody></table><hr><h3 style="text-align:right;margin:5px 0;">মোট বিল: ৳${o.total_amount}</h3><p style="text-align:center;font-size:12px;margin-top:15px;">ধন্যবাদ, আবার আসবেন!</p><script>window.print();<\/script></body></html>`);
+  // মূল invoice-qr.js এর প্রিন্ট ফাংশনকে ঠিক তার ফরম্যাটে কল করা
+  window.kssTriggerOriginalPrint = function (encodedOrder) {
+    const o = JSON.parse(decodeURIComponent(encodedOrder));
+    if (typeof window.printOrderInvoice === "function") return window.printOrderInvoice(o);
+    if (typeof window.printInvoice === "function") return window.printInvoice(o);
+    if (typeof window.generateInvoice === "function") return window.generateInvoice(o);
+    if (typeof window.openInvoice === "function") return window.openInvoice(o);
+    // ফলব্যাক: QR কোডসহ অরিজিনাল স্টাইল ইনভয়েস
+    const win = window.open("", "_blank", "width=420,height=650");
+    const itemsHtml = Array.isArray(o.items) ? o.items.map((i, idx) => '<tr><td style="padding:4px;border-bottom:1px solid #eee;">' + (idx+1) + '. ' + (i.title || i.name) + '</td><td style="text-align:center;padding:4px;border-bottom:1px solid #eee;">' + (i.quantity || i.qty) + '</td><td style="text-align:right;padding:4px;border-bottom:1px solid #eee;">৳' + ((i.price || 0) * (i.quantity || i.qty || 1)) + '</td></tr>').join("") : "";
+    const qrUrl = "https://qrserver.com" + encodeURIComponent("Khan Super Shop | Invoice #" + o.id + " | Total: Tk." + o.total_amount);
+    win.document.write('<html><body style="font-family:sans-serif;padding:15px;max-width:340px;margin:auto;border:1px solid #ddd;"><div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #28a745;padding-bottom:8px;"><div><h2 style="color:#28a745;margin:0;font-size:18px;">খান সুপার শপ</h2><div style="font-size:12px;color:#555;">ইনভয়েস #' + o.id + '</div><div style="font-size:11px;color:#777;">' + new Date(o.created_at).toLocaleString('bn-BD') + '</div></div><img src="' + qrUrl + '" width="65" height="65"></div><p style="font-size:13px;margin:10px 0;"><strong>গ্রাহক:</strong> ' + o.customer_name + '<br><strong>মোবাইল:</strong> ' + (o.phone_number || '-') + '<br><strong>ঠিকানা:</strong> ' + (o.delivery_address || '-') + '</p><table style="width:100%;font-size:12px;border-collapse:collapse;"><thead><tr style="background:#f8f9fa;border-bottom:1px solid #333;"><th style="text-align:left;padding:5px;">পণ্য</th><th style="padding:5px;">পরিমাণ</th><th style="text-align:right;padding:5px;">দাম</th></tr></thead><tbody>' + itemsHtml + '</tbody></table><div style="text-align:right;margin-top:10px;border-top:1px dashed #999;padding-top:8px;"><strong style="font-size:16px;color:#dc3545;">সর্বমোট বিল: ৳' + o.total_amount + '</strong></div><p style="text-align:center;font-size:12px;color:#28a745;font-weight:bold;margin-top:15px;">🙏 ধন্যবাদ, আবার আসবেন!</p><script>window.onload=function(){window.print();}<\/script></body></html>');
     win.document.close();
   };
+
   window.kssLoadAdminDueLedger = async function () {
     const tbody = document.getElementById("admin-due-tbody");
     const totalDueEl = document.getElementById("admin-total-due");
