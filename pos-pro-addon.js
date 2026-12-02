@@ -1,13 +1,18 @@
 /* pos-pro-addon.js (Supabase Connected Version) */
 (function () {
-  const SUPABASE_URL = 'https://kuecacvhadqzywvkmauo.supabase.co'; 
-  const SUPABASE_ANON_KEY = 'sb_publishable_ijrPXf2ssOl-5usaMmSNgw_VNpkJkpI';
-  const sbHeaders = {
-    "apikey": SB_KEY,
-    "Authorization": "Bearer " + SB_KEY,
-    "Content-Type": "application/json",
-    "Prefer": "return=representation"
-  };
+  let SB_URL = "https://kuecacvhadqzywvkmauo.supabase.co";
+  let SB_KEY = "sb_publishable_ijrPXf2ssOl-5usaMmSNgw_VNpkJkpI";
+  let sbHeaders = { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json", "Prefer": "return=representation" };
+
+  fetch("admin-core.js").then(r => r.text()).then(txt => {
+    const u = txt.match(/https:\/\/[a-zA-Z0-9-]+\.supabase\.co/);
+    const k = txt.match(/['"](eyJ[a-zA-Z0-9._-]+|sb_publishable_[a-zA-Z0-9._-]+)['"]/);
+    if (u && k) {
+      SB_URL = u[0]; SB_KEY = k[1];
+      sbHeaders = { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json", "Prefer": "return=representation" };
+      syncSupabaseAddonData();
+    }
+  }).catch(() => {});
 
   const defaultSettings = {
     address: "মেইন রোড, বাজার সংলগ্ন",
