@@ -1,0 +1,352 @@
+/* pos-pro-addon.js - খান সুপার শপ POS প্রো ফিচার প্যাক */
+(function () {
+  const defaultSettings = {
+    address: "মেইন রোড, বাজার সংলগ্ন",
+    phone: "01700-000000",
+    bin: "",
+    policy: "ক্যাশ মেমো ছাড়া পণ্য ফেরত বা পরিবর্তনযোগ্য নয়।",
+    paperSize: "80",
+    autoPrint: false
+  };
+  let shopSettings = Object.assign({}, defaultSettings, JSON.parse(localStorage.getItem("kss_shop_settings") || "{}"));
+  let heldCarts = JSON.parse(localStorage.getItem("kss_held_carts") || "[]");
+  let dueRecords = JSON.parse(localStorage.getItem("kss_due_records") || "[]");
+  let lastReceiptTextForWA = "";
+
+  function saveSettings() {
+    localStorage.setItem("kss_shop_settings", JSON.stringify(shopSettings));
+  }
+
+  function initAddonUI() {
+    const billingSection = document.querySelector(".billing-section");
+    const customerInfo = document.querySelector(".customer-info");
+    if (!billingSection || !customerInfo) return;
+
+    const toolbar = document.createElement("div");
+    toolbar.className = "addon-toolbar";
+    toolbar.innerHTML = `
+      <button type="button" class="addon-btn btn-hold" onclick="kssHoldCart()">⏸ হোল্ড</button>
+      <button type="button" class="addon-btn btn-recall" onclick="kssOpenHeldModal()">📂 হোল্ড তালিকা (<span id="kssHoldCount">${heldCarts.length}</span>)</button>
+      <button type="button" class="addon-btn btn-due" onclick="kssOpenDueModal()">📒 বাকি খাতা (<span id="kssDueCount">${dueRecords.length}</span>)</button>
+      <button type="button" class="addon-btn btn-settings" onclick="kssOpenSettings()">⚙️ সেটিংস</button>
+    `;
+    billingSection.insertBefore(toolbar, customerInfo);
+
+    const paidInputRow = document.getElementById("paidInput")?.closest(".summary-row");
+    if (paidInputRow) {
+      const paymentBox = document.createElement("div");
+      paymentBox.className = "addon-payment-box";
+      paymentBox.innerHTML = `
+        <div class="addon-row">
+          <span>ডিসকাউন্ট (%):</span>
+          <input type="number" id="kssPercentDiscount" class="addon-input" value="0" min="0" max="100" placeholder="%" oninput="kssApplyPercentDiscount()">
+        </div>
+        <div class="addon-row">
+          <span>পেমেন্ট মাধ্যম:</span>
+          <select id="kssPaymentMethod" class="addon-select">
+            <option value="নগদ (Cash)">💵 নগদ (Cash)</option>
+            <option value="বিকাশ (bKash)">📱 বিকাশ (bKash)</option>
+            <option value="নগদ অ্যাপ (Nagad)">📲 নগদ (Nagad)</option>
+            <option value="কার্ড (Card)">💳 কার্ড (Card)</option>
+            <option value="বাকি (Due)">📝 বাকি (Due)</option>
+          </select>
+        </div>
+        <div class="addon-row" style="color:#c62828; font-weight:bold;">
+          <span>বাকি থাকবে (Due):</span>
+          <span id="kssDueAmount">৳0</span>
+        </div>
+        <div class="addon-row" style="margin-top:6px; border-top:1px dashed #ddd; padding-top:6px;">
+          <label class="addon-checkbox-label">
+            <input type="checkbox" id="kssAutoPrintCheck" ${shopSettings.autoPrint ? "checked" : ""} onchange="kssToggleAutoPrint(this.checked)">
+            🖨 সেভ করার সাথে সাথে অটো প্রিন্ট
+          </label>
+        </div>
+      `;
+      paidInputRow.parentNode.insertBefore(paymentBox, paidInputRow);
+    }
+
+    const modalContainer = document.createElement("div");
+    modalContainer.innerHTML = `
+      <div id="kssHoldModal" class="addon-modal">
+        <div class="addon-modal-content">
+          <div class="addon-modal-header">
+            <h3>⏸ হোল্ড করা বিলসমূহ</h3>
+            <button onclick="document.getElementById('kssHoldModal').style.display='none'" style="border:none;background:none;font-size:18px;cursor:pointer;">❌</button>
+          </div>
+          <div id="kssHoldList"></div>
+        </div>
+      </div>
+
+      <div id="kssDueModal" class="addon-modal">
+        <div class="addon-modal-content">
+          <div class="addon-modal-header">
+            <h3>📒 কাস্টমার বাকি খাতা</h3>
+            <button onclick="document.getElementById('kssDueModal').style.display='none'" style="border:none;background:none;font-size:18px;cursor:pointer;">❌</button>
+          </div>
+          <div id="kssDueList"></div>
+        </div>
+      </div>
+
+      <div id="kssSettingsModal" class="addon-modal">
+        <div class="addon-modal-content">
+          <div class="addon-modal-header">
+            <h3>⚙️ মেমো ও প্রিন্টার সেটিংস</h3>
+            <button onclick="document.getElementById('kssSettingsModal').style.display='none'" style="border:none;background:none;font-size:18px;cursor:pointer;">❌</button>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:8px; font-size:13px;">
+            <label>দোকানের ঠিকানা:<input type="text" id="setShopAddress" style="width:100%;padding:6px;border:1px solid #ccc;border-radius:4px;" value="${shopSettings.address}"></label>
+            <label>দোকানের মোবাইল:<input type="text" id="setShopPhone" style="width:100%;padding:6px;border:1px solid #ccc;border-radius:4px;" value="${shopSettings.phone}"></label>
+            <label>BIN / VAT নং (ঐচ্ছিক):<input type="text" id="setShopBin" style="width:100%;padding:6px;border:1px solid #ccc;border-radius:4px;" value="${shopSettings.bin}"></label>
+            <label>রিটার্ন পলিসি মেসেজ:<input type="text" id="setShopPolicy" style="width:100%;padding:6px;border:1px solid #ccc;border-radius:4px;" value="${shopSettings.policy}"></label>
+            <label>থার্মাল প্রিন্টার পেপার সাইজ:
+              <select id="setPaperSize" style="width:100%;padding:6px;border:1px solid #ccc;border-radius:4px;">
+                <option value="80" ${shopSettings.paperSize === "80" ? "selected" : ""}>80mm (বড় থার্মাল পেপার)</option>
+                <option value="58" ${shopSettings.paperSize === "58" ? "selected" : ""}>58mm (ছোট থার্মাল পেপার)</option>
+              </select>
+            </label>
+            <button onclick="kssSaveSettingsForm()" style="background:#2e7d32;color:white;border:none;padding:10px;border-radius:5px;font-weight:bold;cursor:pointer;margin-top:6px;">✅ সেভ করুন</button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modalContainer);
+  }
+  const originalUpdateBill = window.updateBill;
+  window.updateBill = function () {
+    if (typeof originalUpdateBill === "function") originalUpdateBill();
+    const grandTotal = Number((document.getElementById("grandTotal")?.innerText || "0").replace(/[^\d.-]/g, "")) || 0;
+    const paid = Number(document.getElementById("paidInput")?.value) || 0;
+    const due = Math.max(0, grandTotal - paid);
+    const dueEl = document.getElementById("kssDueAmount");
+    if (dueEl) dueEl.innerText = "৳" + due;
+  };
+
+  window.kssApplyPercentDiscount = function () {
+    const pct = Number(document.getElementById("kssPercentDiscount")?.value) || 0;
+    const subtotal = Number((document.getElementById("subtotal")?.innerText || "0").replace(/[^\d.-]/g, "")) || 0;
+    const discountAmount = Math.round((subtotal * pct) / 100);
+    const discInput = document.getElementById("discountInput");
+    if (discInput) {
+      discInput.value = discountAmount;
+      window.updateBill();
+    }
+  };
+
+  window.kssToggleAutoPrint = function (val) {
+    shopSettings.autoPrint = val;
+    saveSettings();
+  };
+
+  window.kssHoldCart = function () {
+    if (!window.cart || window.cart.length === 0) return alert("কার্টে কোনো পণ্য নেই!");
+    const cName = document.getElementById("customerName")?.value || "সরাসরি ক্রেতা";
+    const cPhone = document.getElementById("customerPhone")?.value || "";
+    heldCarts.push({
+      id: Date.now(),
+      time: new Date().toLocaleTimeString("bn-BD", { hour: "2-digit", minute: "2-digit" }),
+      customerName: cName,
+      customerPhone: cPhone,
+      items: JSON.parse(JSON.stringify(window.cart)),
+      discount: document.getElementById("discountInput")?.value || 0
+    });
+    localStorage.setItem("kss_held_carts", JSON.stringify(heldCarts));
+    document.getElementById("kssHoldCount").innerText = heldCarts.length;
+    if (typeof window.clearCart === "function") window.clearCart();
+    document.getElementById("customerName").value = "সরাসরি ক্রেতা";
+    document.getElementById("customerPhone").value = "";
+    alert("বিলটি হোল্ড (Hold) করা হয়েছে!");
+  };
+
+  window.kssOpenHeldModal = function () {
+    const list = document.getElementById("kssHoldList");
+    if (heldCarts.length === 0) {
+      list.innerHTML = "<p style='text-align:center;color:#666;'>কোনো হোল্ড করা বিল নেই।</p>";
+    } else {
+      list.innerHTML = heldCarts.map((h, idx) => `
+        <div class="addon-list-item">
+          <div>
+            <strong>${h.customerName}</strong> (${h.time})<br>
+            <small>পণ্য: ${h.items.length}টি | মোট: ৳${h.items.reduce((s, i) => s + i.price * i.qty, 0)}</small>
+          </div>
+          <div style="display:flex;gap:5px;">
+            <button onclick="kssRestoreHold(${idx})" style="background:#2e7d32;color:white;border:none;padding:5px 8px;border-radius:4px;cursor:pointer;">লোড</button>
+            <button onclick="kssDeleteHold(${idx})" style="background:#d32f2f;color:white;border:none;padding:5px 8px;border-radius:4px;cursor:pointer;">🗑</button>
+          </div>
+        </div>
+      `).join("");
+    }
+    document.getElementById("kssHoldModal").style.display = "flex";
+  };
+
+  window.kssRestoreHold = function (idx) {
+    const data = heldCarts[idx];
+    if (!data) return;
+    window.cart = data.items;
+    document.getElementById("customerName").value = data.customerName;
+    document.getElementById("customerPhone").value = data.customerPhone;
+    document.getElementById("discountInput").value = data.discount;
+    heldCarts.splice(idx, 1);
+    localStorage.setItem("kss_held_carts", JSON.stringify(heldCarts));
+    document.getElementById("kssHoldCount").innerText = heldCarts.length;
+    document.getElementById("kssHoldModal").style.display = "none";
+    if (typeof window.renderCart === "function") window.renderCart();
+  };
+
+  window.kssDeleteHold = function (idx) {
+    heldCarts.splice(idx, 1);
+    localStorage.setItem("kss_held_carts", JSON.stringify(heldCarts));
+    document.getElementById("kssHoldCount").innerText = heldCarts.length;
+    window.kssOpenHeldModal();
+  };
+
+  window.kssOpenDueModal = function () {
+    const list = document.getElementById("kssDueList");
+    if (dueRecords.length === 0) {
+      list.innerHTML = "<p style='text-align:center;color:#666;'>কোনো বাকি হিসাব নেই।</p>";
+    } else {
+      list.innerHTML = dueRecords.map((d, idx) => `
+        <div class="addon-list-item">
+          <div>
+            <strong>${d.name}</strong> (${d.phone || "নম্বর নেই"})<br>
+            <small>মেমো #${d.memo} | তারিখ: ${d.date}</small><br>
+            <strong style="color:#d32f2f;">বাকি: ৳${d.due}</strong>
+          </div>
+          <button onclick="kssClearDue(${idx})" style="background:#2e7d32;color:white;border:none;padding:6px 10px;border-radius:4px;cursor:pointer;">✅ পরিশোধ</button>
+        </div>
+      `).join("");
+    }
+    document.getElementById("kssDueModal").style.display = "flex";
+  };
+
+  window.kssClearDue = function (idx) {
+    if (confirm("কাস্টমার কি সম্পূর্ণ বাকি টাকা পরিশোধ করেছেন?")) {
+      dueRecords.splice(idx, 1);
+      localStorage.setItem("kss_due_records", JSON.stringify(dueRecords));
+      document.getElementById("kssDueCount").innerText = dueRecords.length;
+      window.kssOpenDueModal();
+    }
+  };
+
+  window.kssOpenSettings = function () {
+    document.getElementById("kssSettingsModal").style.display = "flex";
+  };
+
+  window.kssSaveSettingsForm = function () {
+    shopSettings.address = document.getElementById("setShopAddress").value;
+    shopSettings.phone = document.getElementById("setShopPhone").value;
+    shopSettings.bin = document.getElementById("setShopBin").value;
+    shopSettings.policy = document.getElementById("setShopPolicy").value;
+    shopSettings.paperSize = document.getElementById("setPaperSize").value;
+    saveSettings();
+    document.getElementById("kssSettingsModal").style.display = "none";
+    alert("সেটিংস সেভ হয়েছে!");
+  };
+  function setupReceiptEnhancer() {
+    const receiptContent = document.getElementById("receiptContent");
+    if (!receiptContent) return;
+
+    const observer = new MutationObserver(() => {
+      if (receiptContent.dataset.enhanced === "true") return;
+      receiptContent.dataset.enhanced = "true";
+
+      const payMethod = document.getElementById("kssPaymentMethod")?.value || "নগদ (Cash)";
+      const paidVal = Number(document.getElementById("paidInput")?.value) || 0;
+      const grandTotalEl = document.getElementById("grandTotal");
+      const grandTotal = Number((grandTotalEl?.innerText || "0").replace(/[^\d.-]/g, "")) || 0;
+      const dueVal = paidVal > 0 ? Math.max(0, grandTotal - paidVal) : (payMethod.includes("Due") ? grandTotal : 0);
+      const cName = document.getElementById("customerName")?.value || "সরাসরি ক্রেতা";
+      const cPhone = document.getElementById("customerPhone")?.value.trim() || "";
+      const memoNo = localStorage.getItem("pos_memo_counter") || "";
+
+      if (dueVal > 0) {
+        dueRecords.unshift({
+          memo: memoNo,
+          name: cName,
+          phone: cPhone,
+          due: dueVal,
+          date: new Date().toLocaleDateString("bn-BD")
+        });
+        localStorage.setItem("kss_due_records", JSON.stringify(dueRecords));
+        const dueBadge = document.getElementById("kssDueCount");
+        if (dueBadge) dueBadge.innerText = dueRecords.length;
+      }
+
+      const headerTitle = receiptContent.querySelector("h2");
+      if (headerTitle) {
+        const shopMeta = document.createElement("div");
+        shopMeta.style.cssText = "font-size:11px; color:#333; margin-top:2px; line-height:1.3;";
+        shopMeta.innerHTML = `
+          📍 ${shopSettings.address}<br>
+          📞 ${shopSettings.phone}
+          ${shopSettings.bin ? `<br>🧾 BIN: ${shopSettings.bin}` : ""}
+        `;
+        headerTitle.parentNode.insertBefore(shopMeta, headerTitle.nextSibling);
+      }
+
+      const extraInfoDiv = document.createElement("div");
+      extraInfoDiv.style.cssText = "font-size:12px; margin-top:6px; padding-top:6px; border-top:1px dashed #999; text-align:right;";
+      extraInfoDiv.innerHTML = `
+        <div><strong>পেমেন্ট মাধ্যম:</strong> ${payMethod}</div>
+        ${paidVal > 0 ? `<div>জমা দিয়েছেন: ৳${paidVal}</div>` : ""}
+        ${dueVal > 0 ? `<div style="color:#d32f2f; font-weight:bold;">বাকি (Due): ৳${dueVal}</div>` : ""}
+        <div style="text-align:center; font-size:10px; color:#555; margin-top:8px;">⚠️ ${shopSettings.policy}</div>
+      `;
+      receiptContent.appendChild(extraInfoDiv);
+
+      lastReceiptTextForWA = `*খান সুপার শপ*\n📍 ${shopSettings.address}\n📞 ${shopSettings.phone}\nমেমো নং: #${memoNo}\nগ্রাহক: ${cName}\n------------------\nসর্বমোট বিল: ৳${grandTotal}\nপেমেন্ট: ${payMethod}\n${dueVal > 0 ? `বাকি: ৳${dueVal}\n` : ""}------------------\nধন্যবাদ, আবার আসবেন!`;
+
+      const receiptBox = document.getElementById("receiptBox");
+      if (receiptBox && !document.getElementById("kssWaBtn")) {
+        const btnContainer = receiptBox.querySelector(".no-print") || receiptBox.lastElementChild;
+        if (btnContainer) {
+          const waBtn = document.createElement("button");
+          waBtn.id = "kssWaBtn";
+          waBtn.className = "btn-whatsapp";
+          waBtn.innerText = "📲 WhatsApp";
+          waBtn.onclick = function () {
+            const cleanPhone = cPhone.replace(/[^\d]/g, "");
+            const waPhone = cleanPhone.startsWith("01") ? "88" + cleanPhone : cleanPhone;
+            const url = waPhone
+              ? `https://wa.me{waPhone}?text=${encodeURIComponent(lastReceiptTextForWA)}`
+              : `https://wa.me{encodeURIComponent(lastReceiptTextForWA)}`;
+            window.open(url, "_blank");
+          };
+          btnContainer.appendChild(waBtn);
+        }
+      }
+
+      if (shopSettings.autoPrint) {
+        setTimeout(() => {
+          if (typeof window.printThermal === "function") window.printThermal();
+        }, 400);
+      }
+
+      setTimeout(() => { receiptContent.dataset.enhanced = "false"; }, 500);
+    });
+
+    observer.observe(receiptContent, { childList: true });
+  }
+
+  const originalPrintThermal = window.printThermal;
+  window.printThermal = function () {
+    const sizeClass = shopSettings.paperSize === "58" ? "thermal-58" : "thermal-80";
+    document.body.classList.add(sizeClass);
+    if (typeof originalPrintThermal === "function") originalPrintThermal();
+    setTimeout(() => document.body.classList.remove(sizeClass), 600);
+  };
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "F2") {
+      e.preventDefault();
+      document.getElementById("searchInput")?.focus();
+    } else if (e.key === "F9") {
+      e.preventDefault();
+      if (typeof window.printThermal === "function") window.printThermal();
+    }
+  });
+
+  window.addEventListener("DOMContentLoaded", function () {
+    initAddonUI();
+    setupReceiptEnhancer();
+  });
+})();
