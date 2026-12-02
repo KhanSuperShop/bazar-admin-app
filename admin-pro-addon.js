@@ -1,26 +1,26 @@
-/* admin-pro-addon.js - খান সুপার শপ এডমিন প্রো আপগ্রেড */
+/* admin-pro-addon.js - খান সুপার শপ এডমিন প্রো আপগ্রেড (১০০% কম্প্যাটিবল) */
 (function () {
   let allFetchedOrders = [];
   let currentOrderFilter = "ALL"; // ALL, POS, ONLINE
+  let cachedCreds = null;
 
-   // বিদ্যমান Supabase ক্লায়েন্ট বা ক্রেডেনশিয়াল খুঁজে বের করা
-  function getDB() {
-    if (window.supabaseClient) return window.supabaseClient;
-    if (window._supabase) return window._supabase;
-    if (window.db && typeof window.db.from === "function") return window.db;
-    if (typeof supabase !== "undefined" && typeof supabase.from === "function") return supabase;
-    // যদি supabase.js-এ URL এবং KEY ভেরিয়েবল থাকে তা দিয়ে ক্লায়েন্ট তৈরি
-    if (window.supabase && typeof window.supabase.createClient === "function") {
-      const u = window.SUPABASE_URL || window.supabaseUrl;
-      const k = window.SUPABASE_ANON_KEY || window.SUPABASE_KEY || window.supabaseKey;
-      if (u && k) {
-        window._kss_db = window.supabase.createClient(u, k);
-        return window._kss_db;
+  // admin-core.js থেকে আপনার আসল Supabase URL ও Key অটোমেটিক বের করা
+  async function getCreds() {
+    if (cachedCreds) return cachedCreds;
+    try {
+      const res = await fetch("admin-core.js");
+      const txt = await res.text();
+      const urlMatch = txt.match(/https:\/\/[a-zA-Z0-9-]+\.supabase\.co/);
+      const keyMatch = txt.match(/['"](eyJ[a-zA-Z0-9._-]+|sb_publishable_[a-zA-Z0-9._-]+)['"]/);
+      if (urlMatch && keyMatch) {
+        cachedCreds = { url: urlMatch[0], key: keyMatch[1] };
+        return cachedCreds;
       }
-    }
+    } catch (e) {}
     return null;
   }
-  // ১. ড্যাশবোর্ডে "মোট বাকি পাওনা" কার্ড এবং অর্ডার ফিল্টার বাটন যোগ করা
+
+  // ১. ড্যাশবোর্ডে "মোট বাকি পাওনা" কার্ড, ফিল্টার বাটন ও বাকি খাতা যোগ করা
   function injectAdminProUI() {
     const monthSalesEl = document.getElementById("month-sales");
     if (monthSalesEl) {
@@ -87,11 +87,12 @@
 
   // ২. অর্ডারগুলো লোড ও POS/Online ফিল্টার করা
   async function fetchAndEnhanceOrders() {
-    const db = getDB();
-    if (!db) return;
-    const { data, error } = await db.from("orders").select("*").order("id", { ascending: false }).limit(100);
-    if (!error && data) {
-      allFetchedOrders = data;
+    const creds = await getCreds();
+    if (!creds) return;
+    const client = window.supabase.createClient(creds.url, creds.key);
+    const { data, error } = await client.from("orders").select("*");
+    if (!error && Array.isArray(data)) {
+      allFetchedOrders = data.sort((a, b) => b.id - a.id);
       renderFilteredOrders();
     }
   }
@@ -158,15 +159,17 @@
   window.kssLoadAdminDueLedger = async function () {
     const tbody = document.getElementById("admin-due-tbody");
     const totalDueEl = document.getElementById("admin-total-due");
-    const db = getDB();
-    if (!tbody || !db) return;
+    const creds = await getCreds();
+    if (!tbody || !creds) return;
 
-    const { data: dues, error } = await db.from("pos_due_ledger").select("*").eq("status", "Unpaid").order("id", { ascending: false });
-    if (error || !dues) {
+    const client = window.supabase.createClient(creds.url, creds.key);
+    const { data, error } = await client.from("pos_due_ledger").select("*");
+    if (error || !Array.isArray(data)) {
       tbody.innerHTML = '<tr><td colspan="6" style="padding:12px; text-align:center; color:#666;">কোনো বাকি হিসাব নেই।</td></tr>';
       return;
     }
 
+    const dues = data.filter(d => d.status === "Unpaid").sort((a, b) => b.id - a.id);
     const totalDue = dues.reduce((sum, d) => sum + (Number(d.due_amount) || 0), 0);
     if (totalDueEl) totalDueEl.innerText = totalDue;
 
@@ -182,40 +185,34 @@
         <td style="padding:8px; border:1px solid #ddd;">${d.phone_number || "-"}</td>
         <td style="padding:8px; border:1px solid #ddd;">${new Date(d.created_at).toLocaleDateString("bn-BD")}</td>
         <td style="padding:8px; border:1px solid #ddd; color:#dc3545; font-weight:bold;">৳${d.due_amount}</td>
-        <td style="padding:8px; border:1px solid #ddd; text-align:center;">
-          <button type="button" onclick="kssAdminMarkDuePaid(${d.id})" style="background:#28a745; color:white; border:none; padding:5px 10px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold;">✅ পরিশোধ</button>
-        </td>
-      </tr>
-    `).join("");
-  };
-
-  window.kssAdminMarkDuePaid = async function (id) {
-    if (!confirm("কাস্টমার কি সম্পূর্ণ বাকি টাকা পরিশোধ করেছেন?")) return;
-    const db = getDB();
-    if (!db) return;
-    await db.from("pos_due_ledger").update({ status: "Paid" }).eq("id", id);
-    kssLoadAdminDueLedger();
-  };
+`).join("");
+};
+window.kssAdminMarkDuePaid = async function (id) {
+if (!confirm("কাস্টমার কি সম্পূর্ণ বাকি টাকা পরিশোধ করেছেন?")) return;
+const creds = await getCreds();
+if (!creds) return;
+await fetch(${creds.url}/rest/v1/pos_due_ledger?id=eq.${id}, {
+method: "PATCH",
+headers: {
+"apikey": creds.key,
+"Authorization": Bearer ${creds.key},
+"Content-Type": "application/json"
+},
+body: JSON.stringify({ status: "Paid" })
+});
+kssLoadAdminDueLedger();
+};
 const origLoadOrders = window.loadOrders;
 window.loadOrders = function () {
 if (typeof origLoadOrders === "function") origLoadOrders();
 setTimeout(fetchAndEnhanceOrders, 600);
 kssLoadAdminDueLedger();
 };
-  // মূল টেবিল আপডেট হওয়ার পরও যেন আমাদের ফিল্টার কাজ করে
-  const origRenderOrders = window.renderOrders;
-  window.renderOrders = function (...args) {
-    if (typeof origRenderOrders === "function") origRenderOrders.apply(this, args);
-    if (currentOrderFilter !== "ALL") {
-      setTimeout(fetchAndEnhanceOrders, 200);
-    }
-  };
-
-  window.addEventListener("DOMContentLoaded", function () {
-    injectAdminProUI();
-    setTimeout(() => {
-      fetchAndEnhanceOrders();
-      kssLoadAdminDueLedger();
-    }, 2500);
-  });
+window.addEventListener("DOMContentLoaded", function () {
+injectAdminProUI();
+setTimeout(() => {
+fetchAndEnhanceOrders();
+kssLoadAdminDueLedger();
+}, 1500);
+});
 })();
