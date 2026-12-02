@@ -190,11 +190,20 @@ if (typeof origLoadOrders === "function") origLoadOrders();
 setTimeout(fetchAndEnhanceOrders, 600);
 kssLoadAdminDueLedger();
 };
-window.addEventListener("DOMContentLoaded", function () {
-injectAdminProUI();
-setTimeout(() => {
-fetchAndEnhanceOrders();
-kssLoadAdminDueLedger();
-}, 1500);
-});
+  // মূল টেবিল আপডেট হওয়ার পরও যেন আমাদের ফিল্টার কাজ করে
+  const origRenderOrders = window.renderOrders;
+  window.renderOrders = function (...args) {
+    if (typeof origRenderOrders === "function") origRenderOrders.apply(this, args);
+    if (currentOrderFilter !== "ALL") {
+      setTimeout(fetchAndEnhanceOrders, 200);
+    }
+  };
+
+  window.addEventListener("DOMContentLoaded", function () {
+    injectAdminProUI();
+    setTimeout(() => {
+      fetchAndEnhanceOrders();
+      kssLoadAdminDueLedger();
+    }, 2500);
+  });
 })();
