@@ -1,15 +1,12 @@
 /* admin-pro-addon.js - খান সুপার শপ এডমিন প্রো আপগ্রেড */
 (function () {
-  const SB_URL = "https://supabase.co";
-  const SB_KEY = "sb_publishable_ijrPXf2ssOl-5usaMmSNgw_VNpkJkpI";
-  const sbHeaders = {
-    "apikey": SB_KEY,
-    "Authorization": "Bearer " + SB_KEY,
-    "Content-Type": "application/json"
-  };
-
   let allFetchedOrders = [];
   let currentOrderFilter = "ALL"; // ALL, POS, ONLINE
+
+  // বিদ্যমান Supabase ক্লায়েন্ট খুঁজে বের করা
+  function getDB() {
+    return window.supabaseClient || window._supabase || window.db || (window.supabase && typeof window.supabase.from === "function" ? window.supabase : null);
+  }
 
   // ১. ড্যাশবোর্ডে "মোট বাকি পাওনা" কার্ড এবং অর্ডার ফিল্টার বাটন যোগ করা
   function injectAdminProUI() {
@@ -28,7 +25,6 @@
       }
     }
 
-    // অর্ডার টেবিলের উপরে ফিল্টার ট্যাব যোগ করা
     const ordersTable = document.getElementById("orders-table");
     if (ordersTable && !document.getElementById("kss-order-filters")) {
       const filterBar = document.createElement("div");
@@ -42,7 +38,6 @@
       ordersTable.parentNode.insertBefore(filterBar, ordersTable);
     }
 
-    // ডান কলামে "বাকি খাতা" বক্স যোগ করা
     const productListEl = document.getElementById("admin-product-list");
     if (productListEl && !document.getElementById("kss-admin-due-box")) {
       const rightColumn = productListEl.closest("div[style*='flex: 1.6']");
@@ -77,32 +72,16 @@
       }
     }
   }
-   // ২. অর্ডারগুলো লোড ও POS/Online ফিল্টার করা (লগইন টোকেনসহ)
-  function getAuthHeaders() {
-    let token = SB_KEY;
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && k.includes("auth-token")) {
-          const parsed = JSON.parse(localStorage.getItem(k));
-          if (parsed && parsed.access_token) token = parsed.access_token;
-        }
-      }
-    } catch (e) {}
-    return {
-      "apikey": SB_KEY,
-      "Authorization": "Bearer " + token,
-      "Content-Type": "application/json"
-    };
-  }
 
+  // ২. অর্ডারগুলো লোড ও POS/Online ফিল্টার করা
   async function fetchAndEnhanceOrders() {
-    try {
-      const res = await fetch(SB_URL + "/rest/v1/orders?select=*&order=id.desc&limit=100", { headers: getAuthHeaders() });
-      if (!res.ok) return;
-      allFetchedOrders = await res.json();
+    const db = getDB();
+    if (!db) return;
+    const { data, error } = await db.from("orders").select("*").order("id", { ascending: false }).limit(100);
+    if (!error && data) {
+      allFetchedOrders = data;
       renderFilteredOrders();
-    } catch (e) { console.log("Order load error:", e); }
+    }
   }
 
   window.kssFilterOrders = function (type, btn) {
@@ -167,64 +146,55 @@
   window.kssLoadAdminDueLedger = async function () {
     const tbody = document.getElementById("admin-due-tbody");
     const totalDueEl = document.getElementById("admin-total-due");
-    if (!tbody) return;
+    const db = getDB();
+    if (!tbody || !db) return;
 
-    try {
-      const res = await fetch(SB_URL + "/rest/v1/pos_due_ledger?status=eq.Unpaid&order=id.desc", { headers: getAuthHeaders() });
-      if (!res.ok) {
-        tbody.innerHTML = '<tr><td colspan="6" style="padding:12px; text-align:center; color:#666;">বাকি হিসাব পাওয়া যায়নি।</td></tr>';
-        return;
-      }
-      const dues = await res.json();
-
-      const totalDue = dues.reduce((sum, d) => sum + (Number(d.due_amount) || 0), 0);
-      if (totalDueEl) totalDueEl.innerText = totalDue;
-
-      if (dues.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="padding:12px; text-align:center; color:#666;">কোনো বাকি হিসাব নেই।</td></tr>';
-        return;
-      }
-
-      tbody.innerHTML = dues.map(d => `
-        <tr>
-          <td style="padding:8px; border:1px solid #ddd;">#${d.memo_no || "-"}</td>
-          <td style="padding:8px; border:1px solid #ddd;"><strong>${d.customer_name}</strong></td>
-          <td style="padding:8px; border:1px solid #ddd;">${d.phone_number || "-"}</td>
-          <td style="padding:8px; border:1px solid #ddd;">${new Date(d.created_at).toLocaleDateString("bn-BD")}</td>
-          <td style="padding:8px; border:1px solid #ddd; color:#dc3545; font-weight:bold;">৳${d.due_amount}</td>
-          <td style="padding:8px; border:1px solid #ddd; text-align:center;">
-            <button type="button" onclick="kssAdminMarkDuePaid(${d.id})" style="background:#28a745; color:white; border:none; padding:5px 10px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold;">✅ পরিশোধ</button>
-          </td>
-        </tr>
-      `).join("");
-    } catch (e) {
-      tbody.innerHTML = '<tr><td colspan="6" style="padding:12px; text-align:center; color:#666;">লোড সমস্যা হয়েছে।</td></tr>';
+    const { data: dues, error } = await db.from("pos_due_ledger").select("*").eq("status", "Unpaid").order("id", { ascending: false });
+    if (error || !dues) {
+      tbody.innerHTML = '<tr><td colspan="6" style="padding:12px; text-align:center; color:#666;">কোনো বাকি হিসাব নেই।</td></tr>';
+      return;
     }
+
+    const totalDue = dues.reduce((sum, d) => sum + (Number(d.due_amount) || 0), 0);
+    if (totalDueEl) totalDueEl.innerText = totalDue;
+
+    if (dues.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" style="padding:12px; text-align:center; color:#666;">কোনো বাকি হিসাব নেই।</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = dues.map(d => `
+      <tr>
+        <td style="padding:8px; border:1px solid #ddd;">#${d.memo_no || "-"}</td>
+        <td style="padding:8px; border:1px solid #ddd;"><strong>${d.customer_name}</strong></td>
+        <td style="padding:8px; border:1px solid #ddd;">${d.phone_number || "-"}</td>
+        <td style="padding:8px; border:1px solid #ddd;">${new Date(d.created_at).toLocaleDateString("bn-BD")}</td>
+        <td style="padding:8px; border:1px solid #ddd; color:#dc3545; font-weight:bold;">৳${d.due_amount}</td>
+        <td style="padding:8px; border:1px solid #ddd; text-align:center;">
+          <button type="button" onclick="kssAdminMarkDuePaid(${d.id})" style="background:#28a745; color:white; border:none; padding:5px 10px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold;">✅ পরিশোধ</button>
+        </td>
+      </tr>
+    `).join("");
   };
 
   window.kssAdminMarkDuePaid = async function (id) {
     if (!confirm("কাস্টমার কি সম্পূর্ণ বাকি টাকা পরিশোধ করেছেন?")) return;
-    await fetch(SB_URL + "/rest/v1/pos_due_ledger?id=eq." + id, {
-      method: "PATCH",
-      headers: getAuthHeaders(),
-      body: JSON.stringify({ status: "Paid" })
-    });
+    const db = getDB();
+    if (!db) return;
+    await db.from("pos_due_ledger").update({ status: "Paid" }).eq("id", id);
     kssLoadAdminDueLedger();
   };
-
-  // মূল loadOrders বাটনের সাথে সিঙ্ক রাখা
-  const origLoadOrders = window.loadOrders;
-  window.loadOrders = function () {
-    if (typeof origLoadOrders === "function") origLoadOrders();
-    setTimeout(fetchAndEnhanceOrders, 800);
-    kssLoadAdminDueLedger();
-  };
-
-  window.addEventListener("DOMContentLoaded", function () {
-    injectAdminProUI();
-    setTimeout(() => {
-      fetchAndEnhanceOrders();
-      kssLoadAdminDueLedger();
-    }, 2000);
-  });
+const origLoadOrders = window.loadOrders;
+window.loadOrders = function () {
+if (typeof origLoadOrders === "function") origLoadOrders();
+setTimeout(fetchAndEnhanceOrders, 600);
+kssLoadAdminDueLedger();
+};
+window.addEventListener("DOMContentLoaded", function () {
+injectAdminProUI();
+setTimeout(() => {
+fetchAndEnhanceOrders();
+kssLoadAdminDueLedger();
+}, 1500);
+});
 })();
