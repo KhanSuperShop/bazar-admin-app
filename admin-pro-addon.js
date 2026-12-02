@@ -77,10 +77,28 @@
       }
     }
   }
-  // ২. অর্ডারগুলো লোড ও POS/Online ফিল্টার করা
+   // ২. অর্ডারগুলো লোড ও POS/Online ফিল্টার করা (লগইন টোকেনসহ)
+  function getAuthHeaders() {
+    let token = SB_KEY;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.includes("auth-token")) {
+          const parsed = JSON.parse(localStorage.getItem(k));
+          if (parsed && parsed.access_token) token = parsed.access_token;
+        }
+      }
+    } catch (e) {}
+    return {
+      "apikey": SB_KEY,
+      "Authorization": "Bearer " + token,
+      "Content-Type": "application/json"
+    };
+  }
+
   async function fetchAndEnhanceOrders() {
     try {
-      const res = await fetch(SB_URL + "/rest/v1/orders?select=*&order=id.desc&limit=100", { headers: sbHeaders });
+      const res = await fetch(SB_URL + "/rest/v1/orders?select=*&order=id.desc&limit=100", { headers: getAuthHeaders() });
       if (!res.ok) return;
       allFetchedOrders = await res.json();
       renderFilteredOrders();
@@ -99,7 +117,8 @@
       btn.style.color = "white";
       btn.style.border = "none";
     }
-    renderFilteredOrders();
+    if (allFetchedOrders.length === 0) fetchAndEnhanceOrders();
+    else renderFilteredOrders();
   };
 
   function renderFilteredOrders() {
@@ -108,9 +127,9 @@
 
     let list = allFetchedOrders;
     if (currentOrderFilter === "POS") {
-      list = allFetchedOrders.filter(o => o.delivery_address === "POS Counter");
+      list = allFetchedOrders.filter(o => String(o.delivery_address || "").trim() === "POS Counter");
     } else if (currentOrderFilter === "ONLINE") {
-      list = allFetchedOrders.filter(o => o.delivery_address !== "POS Counter");
+      list = allFetchedOrders.filter(o => String(o.delivery_address || "").trim() !== "POS Counter");
     }
 
     if (list.length === 0) {
@@ -119,7 +138,7 @@
     }
 
     tbody.innerHTML = list.map(o => {
-      const isPOS = o.delivery_address === "POS Counter";
+      const isPOS = String(o.delivery_address || "").trim() === "POS Counter";
       const itemsList = Array.isArray(o.items)
         ? o.items.map(i => `${i.title || i.name} (${i.quantity || i.qty}x)`).join(", ")
         : "";
@@ -151,8 +170,11 @@
     if (!tbody) return;
 
     try {
-      const res = await fetch(SB_URL + "/rest/v1/pos_due_ledger?status=eq.Unpaid&order=id.desc", { headers: sbHeaders });
-      if (!res.ok) return;
+      const res = await fetch(SB_URL + "/rest/v1/pos_due_ledger?status=eq.Unpaid&order=id.desc", { headers: getAuthHeaders() });
+      if (!res.ok) {
+        tbody.innerHTML = '<tr><td colspan="6" style="padding:12px; text-align:center; color:#666;">বাকি হিসাব পাওয়া যায়নি।</td></tr>';
+        return;
+      }
       const dues = await res.json();
 
       const totalDue = dues.reduce((sum, d) => sum + (Number(d.due_amount) || 0), 0);
@@ -175,14 +197,16 @@
           </td>
         </tr>
       `).join("");
-    } catch (e) { console.log("Due load error:", e); }
+    } catch (e) {
+      tbody.innerHTML = '<tr><td colspan="6" style="padding:12px; text-align:center; color:#666;">লোড সমস্যা হয়েছে।</td></tr>';
+    }
   };
 
   window.kssAdminMarkDuePaid = async function (id) {
     if (!confirm("কাস্টমার কি সম্পূর্ণ বাকি টাকা পরিশোধ করেছেন?")) return;
     await fetch(SB_URL + "/rest/v1/pos_due_ledger?id=eq." + id, {
       method: "PATCH",
-      headers: sbHeaders,
+      headers: getAuthHeaders(),
       body: JSON.stringify({ status: "Paid" })
     });
     kssLoadAdminDueLedger();
@@ -192,7 +216,7 @@
   const origLoadOrders = window.loadOrders;
   window.loadOrders = function () {
     if (typeof origLoadOrders === "function") origLoadOrders();
-    setTimeout(fetchAndEnhanceOrders, 600);
+    setTimeout(fetchAndEnhanceOrders, 800);
     kssLoadAdminDueLedger();
   };
 
@@ -201,6 +225,6 @@
     setTimeout(() => {
       fetchAndEnhanceOrders();
       kssLoadAdminDueLedger();
-    }, 1000);
+    }, 2000);
   });
 })();
