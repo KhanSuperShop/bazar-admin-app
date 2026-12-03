@@ -66,9 +66,15 @@
 
     let list = allFetchedOrders;
     if (currentOrderFilter === "POS") {
-      list = allFetchedOrders.filter(o => String(o.delivery_address || "").trim() === "POS Counter");
+      list = allFetchedOrders.filter(o => {
+        const addr = String(o.delivery_address || "").toLowerCase();
+        return addr.includes("pos") || addr === "" || addr === "null";
+      });
     } else if (currentOrderFilter === "ONLINE") {
-      list = allFetchedOrders.filter(o => String(o.delivery_address || "").trim() !== "POS Counter");
+      list = allFetchedOrders.filter(o => {
+        const addr = String(o.delivery_address || "").toLowerCase();
+        return addr !== "" && addr !== "null" && !addr.includes("pos");
+      });
     }
 
     if (list.length === 0) {
@@ -77,7 +83,8 @@
     }
 
     tbody.innerHTML = list.map(o => {
-      const isPOS = String(o.delivery_address || "").trim() === "POS Counter";
+      const addrLower = String(o.delivery_address || "").toLowerCase();
+      const isPOS = addrLower.includes("pos") || addrLower === "" || addrLower === "null";
       const itemsList = Array.isArray(o.items)
         ? o.items.map(i => (i.title || i.name) + " (" + (i.quantity || i.qty) + "টি)").join(", ")
         : "";
