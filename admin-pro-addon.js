@@ -81,29 +81,70 @@
     }
   }
 
+    // অ্যাডমিনের লগইন টোকেন বের করা
+  function getAdminSessionToken(fallbackKey) {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.includes("auth-token")) {
+          const parsed = JSON.parse(localStorage.getItem(k));
+          if (parsed && parsed.access_token) return parsed.access_token;
+        }
+      }
+    } catch (e) {}
+    return fallbackKey;
+  }
+
   async function fetchAndEnhanceOrders() {
     const creds = await getCreds();
     if (!creds) return;
-    const client = window.supabase.createClient(creds.url, creds.key);
-    const { data, error } = await client.from("orders").select("*");
-    if (!error && Array.isArray(data)) {
-      allFetchedOrders = data.sort((a, b) => b.id - a.id);
-      renderFilteredOrders();
-    }
+    const token = getAdminSessionToken(creds.key);
+    try {
+      const res = await fetch(creds.url + "/rest/v1/orders?select=*&order=id.desc", {
+        headers: { "apikey": creds.key, "Authorization": "Bearer " + token }
+      });
+      if (res.ok) {
+        allFetchedOrders = await res.json();
+        renderFilteredOrders();
+      }
+    } catch (e) {}
   }
 
-  window.kssFilterOrders = function (type, btn) {
-    currentOrderFilter = type;
-    document.querySelectorAll(".kss-fbtn").forEach(b => {
-      b.style.background = "#f8f9fa"; b.style.color = "#333"; b.style.border = "1px solid #ccc";
-    });
-    if (btn) {
-      btn.style.background = "#28a745"; btn.style.color = "white"; btn.style.border = "none";
-    }
-    if (allFetchedOrders.length === 0) fetchAndEnhanceOrders();
-    else renderFilteredOrders();
-  };
+  window.kssLoadAdminDueLedger = async function () {
+    const tbody = document.getElementById("admin-due-tbody");
+    const totalDueEl = document.getElementById("admin-total-due");
+    const creds = await getCreds();
+    if (!tbody || !creds) return;
 
+    const token = getAdminSessionToken(creds.key);
+    try {
+      const res = await fetch(creds.url + "/rest/v1/pos_due_ledger?select=*&order=id.desc", {
+        headers: { "apikey": creds.key, "Authorization": "Bearer " + token }
+      });
+      const data = res.ok ? await res.json() : [];
+      const dues = Array.isArray(data) ? data.filter(d => d.status === "Unpaid") : [];
+      const totalDue = dues.reduce((sum, d) => sum + (Number(d.due_amount) || 0), 0);
+      if (totalDueEl) totalDueEl.innerText = totalDue;
+
+      if (dues.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="padding:12px; text-align:center; color:#666;">কোনো বাকি হিসাব নেই।</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = dues.map(d =>
+        '<tr>' +
+          '<td style="padding:8px; border:1px solid #ddd;">#' + (d.memo_no || "-") + '</td>' +
+          '<td style="padding:8px; border:1px solid #ddd;"><strong>' + d.customer_name + '</strong></td>' +
+          '<td style="padding:8px; border:1px solid #ddd;">' + (d.phone_number || "-") + '</td>' +
+          '<td style="padding:8px; border:1px solid #ddd;">' + new Date(d.created_at).toLocaleDateString("bn-BD") + '</td>' +
+          '<td style="padding:8px; border:1px solid #ddd; color:#dc3545; font-weight:bold;">৳' + d.due_amount + '</td>' +
+          '<td style="padding:8px; border:1px solid #ddd; text-align:center;"><button type="button" onclick="kssAdminMarkDuePaid(' + d.id + ')" style="background:#28a745; color:white; border:none; padding:5px 10px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold;">✅ পরিশোধ</button></td>' +
+        '</tr>'
+      ).join("");
+    } catch (e) {
+      tbody.innerHTML = '<tr><td colspan="6" style="padding:12px; text-align:center; color:#666;">কোনো বাকি হিসাব নেই।</td></tr>';
+    }
+  };
   function renderFilteredOrders() {
     const tbody = document.getElementById("orders-tbody");
     if (!tbody) return;
