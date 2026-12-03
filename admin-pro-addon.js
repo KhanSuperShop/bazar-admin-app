@@ -48,7 +48,7 @@
   };
   window.updateOrderStatus = window.markOrderConfirmed;
 
-  // ২. ছবি আপলোড বাটনের ভুল লিংক বাইপাস করে সরাসরি সঠিক API-তে আপলোড করা
+  // ২. ছবি আপলোড বাটনের ভুল লিংক বাইপাস করে সরাসরি সঠিক ImgBB API-তে আপলোড করা
   function fixImageUploadHandler() {
     const oldInput = document.getElementById("imageFile");
     if (!oldInput || oldInput.dataset.kssFixed) return;
@@ -85,6 +85,7 @@
     });
   }
 
+  // ৩. অ্যাডমিন প্রো UI (মোট বাকি কার্ড, বাকি খাতা ও অর্ডার ফিল্টার বাটন) যুক্ত করা
   function injectAdminProUI() {
     fixImageUploadHandler();
 
@@ -102,7 +103,7 @@
 
     const productListEl = document.getElementById("admin-product-list");
     if (productListEl && !document.getElementById("kss-admin-due-box")) {
-      const rightColumn = productListEl.closest("div[style*='flex: 1.6']");
+      const rightColumn = productListEl.closest("div[style*='flex: 1.6']") || productListEl.closest("div[style*='background']")?.parentElement;
       if (rightColumn) {
         const dueBox = document.createElement("div");
         dueBox.id = "kss-admin-due-box";
@@ -116,11 +117,13 @@
     if (ordersTable && !document.getElementById("kss-order-filters")) {
       const filterBar = document.createElement("div");
       filterBar.id = "kss-order-filters";
-      filterBar.style.cssText = "display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;";
+      filterBar.style.cssText = "display: flex; gap: 8px; margin-top: 12px; margin-bottom: 10px; flex-wrap: wrap;";
       filterBar.innerHTML = '<button type="button" onclick="kssFilterOrders(\'ALL\', this)" class="kss-fbtn active" style="padding:6px 12px; border:none; border-radius:5px; font-weight:bold; cursor:pointer; background:#28a745; color:white;">📋 সব অর্ডার</button><button type="button" onclick="kssFilterOrders(\'POS\', this)" class="kss-fbtn" style="padding:6px 12px; border:1px solid #ccc; border-radius:5px; font-weight:bold; cursor:pointer; background:#f8f9fa; color:#333;">🏪 POS কাউন্টার বিক্রি</button><button type="button" onclick="kssFilterOrders(\'ONLINE\', this)" class="kss-fbtn" style="padding:6px 12px; border:1px solid #ccc; border-radius:5px; font-weight:bold; cursor:pointer; background:#f8f9fa; color:#333;">🌐 অনলাইন অর্ডার</button>';
       ordersTable.parentNode.insertBefore(filterBar, ordersTable);
     }
   }
+
+  // ৪. অর্ডার ফেচ ও ফিল্টার লজিক (চলমান/সম্পন্ন ট্যাব ও POS/Online ফিল্টারের সমন্বয়)
   async function fetchAndEnhanceOrders() {
     if (typeof _db === "undefined") return;
     const { data, error } = await _db.from("orders").select("*");
@@ -143,31 +146,36 @@
     await fetchAndEnhanceOrders();
   };
 
+  function isOrderPOS(o) {
+    const addr = String(o.delivery_address || "").toLowerCase().trim();
+    const type = String(o.order_type || o.source || "").toLowerCase();
+    return type.includes("pos") || addr.includes("pos") || addr.includes("কাউন্টার") || addr.includes("সরাসরি") || addr === "" || addr === "null" || addr === "-";
+  }
+
   function renderFilteredOrders() {
     const tbody = document.getElementById("orders-tbody");
     if (!tbody) return;
 
-    let list = allFetchedOrders;
+    const isCompletedTabActive = document.querySelector(".active-tab, [data-status='Confirmed']")?.innerText?.includes("সম্পন্ন");
+
+    let list = allFetchedOrders.filter(o => {
+      if (isCompletedTabActive) return o.status === "Confirmed";
+      return o.status !== "Confirmed";
+    });
+
     if (currentOrderFilter === "POS") {
-      list = allFetchedOrders.filter(o => {
-        const addr = String(o.delivery_address || "").toLowerCase();
-        return addr.includes("pos") || addr === "" || addr === "null";
-      });
+      list = list.filter(o => isOrderPOS(o));
     } else if (currentOrderFilter === "ONLINE") {
-      list = allFetchedOrders.filter(o => {
-        const addr = String(o.delivery_address || "").toLowerCase();
-        return addr !== "" && addr !== "null" && !addr.includes("pos");
-      });
+      list = list.filter(o => !isOrderPOS(o));
     }
 
     if (list.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="6" style="padding:15px; text-align:center; color:#666;">কোনো অর্ডার পাওয়া যায়নি।</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="6" style="padding:20px; text-align:center; color:#666; font-weight:bold;">📭 এই বিভাগে বর্তমানে কোনো অর্ডার নেই।</td></tr>';
       return;
     }
 
     tbody.innerHTML = list.map(o => {
-      const addrLower = String(o.delivery_address || "").toLowerCase();
-      const isPOS = addrLower.includes("pos") || addrLower === "" || addrLower === "null";
+      const isPOS = isOrderPOS(o);
       const itemsList = Array.isArray(o.items)
         ? o.items.map(i => (i.title || i.name) + " (" + (i.quantity || i.qty) + "টি)").join(", ")
         : "";
@@ -196,6 +204,7 @@
     }).join("");
   }
 
+  // ৫. QR কোড সহ ক্যাশ মেমো প্রিন্ট ফাংশন
   window.kssTriggerOriginalPrint = function (encodedOrder) {
     const o = JSON.parse(decodeURIComponent(encodedOrder));
     const win = window.open("", "_blank", "width=420,height=650");
@@ -206,6 +215,7 @@
     win.document.close();
   };
 
+  // ৬. কাস্টমার বাকি খাতা লোড ও পরিশোধ ফাংশন
   window.kssLoadAdminDueLedger = async function () {
     const tbody = document.getElementById("admin-due-tbody");
     const totalDueEl = document.getElementById("admin-total-due");
