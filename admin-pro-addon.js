@@ -47,7 +47,7 @@
     }
   }
 
-  window.kssFilterOrders = function (type, btn) {
+  window.kssFilterOrders = async function (type, btn) {
     currentOrderFilter = type;
     document.querySelectorAll(".kss-fbtn").forEach(b => {
       b.style.background = "#f8f9fa"; b.style.color = "#333"; b.style.border = "1px solid #ccc";
@@ -55,8 +55,9 @@
     if (btn) {
       btn.style.background = "#28a745"; btn.style.color = "white"; btn.style.border = "none";
     }
-    if (allFetchedOrders.length === 0) fetchAndEnhanceOrders();
-    else renderFilteredOrders();
+    const tbody = document.getElementById("orders-tbody");
+    if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="padding:15px; text-align:center;">লোড হচ্ছে...</td></tr>';
+    await fetchAndEnhanceOrders();
   };
 
   function renderFilteredOrders() {
