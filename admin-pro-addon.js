@@ -123,14 +123,40 @@
     }
   }
 
-  // ৪. অর্ডার ফেচ ও ফিল্টার লজিক (চলমান/সম্পন্ন ট্যাব ও POS/Online ফিল্টারের সমন্বয়)
+   // ৪. অর্ডার ফেচ ও ফিল্টার লজিক (চলমান/সম্পন্ন ট্যাব ও POS/Online ফিল্টারের পূর্ণ সমন্বয়)
+  let currentStatusTab = "PENDING"; // "PENDING" (চলমান) অথবা "CONFIRMED" (সম্পন্ন)
+
   async function fetchAndEnhanceOrders() {
     if (typeof _db === "undefined") return;
     const { data, error } = await _db.from("orders").select("*");
     if (!error && Array.isArray(data)) {
       allFetchedOrders = data.sort((a, b) => b.id - a.id);
+      bindStatusTabListeners();
       renderFilteredOrders();
     }
+  }
+
+  function bindStatusTabListeners() {
+    // পেজের "চলমান অর্ডার" ও "সম্পন্ন অর্ডার" বাটন খুঁজে বের করে কন্ট্রোল নেওয়া
+    const allBtns = Array.from(document.querySelectorAll("button"));
+    allBtns.forEach(btn => {
+      const txt = btn.innerText || "";
+      if (txt.includes("চলমান অর্ডার") && !btn.dataset.kssBound) {
+        btn.dataset.kssBound = "true";
+        btn.addEventListener("click", (e) => {
+          e.stopImmediatePropagation();
+          currentStatusTab = "PENDING";
+          renderFilteredOrders();
+        }, true);
+      } else if (txt.includes("সম্পন্ন অর্ডার") && !btn.dataset.kssBound) {
+        btn.dataset.kssBound = "true";
+        btn.addEventListener("click", (e) => {
+          e.stopImmediatePropagation();
+          currentStatusTab = "CONFIRMED";
+          renderFilteredOrders();
+        }, true);
+      }
+    });
   }
 
   window.kssFilterOrders = async function (type, btn) {
@@ -141,9 +167,7 @@
     if (btn) {
       btn.style.background = "#28a745"; btn.style.color = "white"; btn.style.border = "none";
     }
-    const tbody = document.getElementById("orders-tbody");
-    if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="padding:15px; text-align:center;">লোড হচ্ছে...</td></tr>';
-    await fetchAndEnhanceOrders();
+    renderFilteredOrders();
   };
 
   function isOrderPOS(o) {
@@ -156,18 +180,33 @@
     const tbody = document.getElementById("orders-tbody");
     if (!tbody) return;
 
-    const isCompletedTabActive = document.querySelector(".active-tab, [data-status='Confirmed']")?.innerText?.includes("সম্পন্ন");
+    // প্রথমে POS নাকি Online ফিল্টার করা হচ্ছে তা দেখা
+    let sourceFiltered = allFetchedOrders;
+    if (currentOrderFilter === "POS") {
+      sourceFiltered = allFetchedOrders.filter(o => isOrderPOS(o));
+    } else if (currentOrderFilter === "ONLINE") {
+      sourceFiltered = allFetchedOrders.filter(o => !isOrderPOS(o));
+    }
 
-    let list = allFetchedOrders.filter(o => {
-      if (isCompletedTabActive) return o.status === "Confirmed";
-      return o.status !== "Confirmed";
+    // চলমান ও সম্পন্ন অর্ডারের সংখ্যা হিসাব করা
+    const pendingList = sourceFiltered.filter(o => o.status !== "Confirmed");
+    const confirmedList = sourceFiltered.filter(o => o.status === "Confirmed");
+
+    // উপরের বাটনের সংখ্যা ও রঙ আপডেট করা
+    document.querySelectorAll("button").forEach(btn => {
+      const txt = btn.innerText || "";
+      if (txt.includes("চলমান অর্ডার")) {
+        btn.innerHTML = `⏳ চলমান অর্ডার (${pendingList.length})`;
+        btn.style.background = currentStatusTab === "PENDING" ? "#eab308" : "#f3f4f6";
+        btn.style.color = currentStatusTab === "PENDING" ? "#000" : "#333";
+      } else if (txt.includes("সম্পন্ন অর্ডার")) {
+        btn.innerHTML = `✅ সম্পন্ন অর্ডার (${confirmedList.length})`;
+        btn.style.background = currentStatusTab === "CONFIRMED" ? "#10b981" : "#f3f4f6";
+        btn.style.color = currentStatusTab === "CONFIRMED" ? "#fff" : "#333";
+      }
     });
 
-    if (currentOrderFilter === "POS") {
-      list = list.filter(o => isOrderPOS(o));
-    } else if (currentOrderFilter === "ONLINE") {
-      list = list.filter(o => !isOrderPOS(o));
-    }
+    const list = currentStatusTab === "CONFIRMED" ? confirmedList : pendingList;
 
     if (list.length === 0) {
       tbody.innerHTML = '<tr><td colspan="6" style="padding:20px; text-align:center; color:#666; font-weight:bold;">📭 এই বিভাগে বর্তমানে কোনো অর্ডার নেই।</td></tr>';
@@ -188,7 +227,7 @@
       const safeOrderJson = encodeURIComponent(JSON.stringify(o));
       const completeBtn = o.status !== "Confirmed"
         ? '<button type="button" onclick="markOrderConfirmed(' + o.id + ')" style="background:#dc3545; color:white; border:none; padding:4px 8px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold; width:100%; margin-top:4px;">✓ সম্পন্ন</button>'
-        : '<div style="color:#28a745; font-weight:bold; font-size:11px; margin-top:4px;">✅ সম্পন্ন</div>';
+        : '<div style="color:#28a745; font-weight:bold; font-size:11px; margin-top:4px;">✅ POS সম্পন্ন</div>';
 
       return '<tr>' +
         '<td style="padding:8px; border:1px solid #ddd;"><strong>' + (o.customer_name || "সরাসরি ক্রেতা") + '</strong><br>' + sourceBadge + '</td>' +
