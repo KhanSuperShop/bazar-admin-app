@@ -159,8 +159,11 @@
     });
   }
 
-  window.kssFilterOrders = async function (type, btn) {
+   window.kssFilterOrders = async function (type, btn) {
     currentOrderFilter = type;
+    if (type === "POS") currentStatusTab = "CONFIRMED"; // POS ক্লিক করলে সরাসরি সম্পন্ন অর্ডার দেখাবে
+    else if (type === "ONLINE") currentStatusTab = "PENDING"; // Online ক্লিক করলে চলমান অর্ডার দেখাবে
+
     document.querySelectorAll(".kss-fbtn").forEach(b => {
       b.style.background = "#f8f9fa"; b.style.color = "#333"; b.style.border = "1px solid #ccc";
     });
