@@ -1,4 +1,4 @@
-<script>
+
 (function() {
   const SB_URL = 'https://kuecacvhadqzywvkmauo.supabase.co';
   const SB_KEY = 'sb_publishable_ijrPXf2ssOl-5usaMmSNgw_VNpkJkpI';
@@ -96,4 +96,3 @@
     }
   };
 })();
-</script>
