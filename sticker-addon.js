@@ -1,9 +1,7 @@
-
-(function() {
+  (function() {
   const SB_URL = 'https://kuecacvhadqzywvkmauo.supabase.co';
   const SB_KEY = 'sb_publishable_ijrPXf2ssOl-5usaMmSNgw_VNpkJkpI';
 
-  // ১. স্টিকারের উচ্চতা ঠিক রাখতে বারকোড ও ফন্ট সামান্য অ্যাডজাস্ট করা (যাতে 30mm এর বাইরে না যায়)
   const styleFix = document.createElement('style');
   styleFix.innerHTML = `
     #barcodeContainer svg { height: 7mm !important; }
@@ -13,7 +11,7 @@
   `;
   document.head.appendChild(styleFix);
 
-  // ২. পেজের উপরে এবং স্টিকারের ভেতরে লাইভ তারিখ-সময়ের বক্স তৈরি
+  // পেজের উপরের ঘড়ি
   const container = document.querySelector('.container');
   const h2 = container ? container.querySelector('h2') : null;
   if (h2) {
@@ -22,6 +20,7 @@
     h2.insertAdjacentElement('afterend', topClock);
   }
 
+  // স্টিকারের ভেতরের ঘড়ি
   const printArea = document.getElementById('printArea');
   if (printArea) {
     const stickerTimeEl = document.createElement('div');
@@ -29,7 +28,6 @@
     printArea.appendChild(stickerTimeEl);
   }
 
-  // ৩. ইংরেজি ফরম্যাটে লাইভ দিন, তারিখ ও সময় আপডেট ফাংশন (Asia/Dhaka)
   function updateLiveDateTime() {
     const now = new Date();
     const options = {
@@ -55,7 +53,7 @@
   setInterval(updateLiveDateTime, 1000);
   updateLiveDateTime();
 
-  // ৪. মেইন printSticker() ফাংশনকে ওভাররাইড না করে হুক করা (Supabase-এ সেভ করার জন্য)
+  // প্রিন্ট বাটনে ক্লিক করলে Supabase-এ হিস্ট্রি সেভ ও প্রিন্ট
   const originalPrintSticker = window.printSticker;
   window.printSticker = async function() {
     const prodSelect = document.getElementById("productSelect");
@@ -68,7 +66,6 @@
       const total = parseFloat(document.getElementById("stTotal")?.innerText) || 0;
       const barcode = document.querySelector(".bc-text")?.innerText || "";
 
-      // ব্যাকগ্রাউন্ডে Supabase-এ প্রিন্ট হিস্ট্রি সেভ করা
       fetch(`${SB_URL}/rest/v1/sticker_print_history`, {
         method: 'POST',
         headers: {
@@ -88,7 +85,6 @@
       }).catch(err => console.error("Print history save error:", err));
     }
 
-    // আসল প্রিন্ট ফাংশন কল করা
     if (typeof originalPrintSticker === 'function') {
       originalPrintSticker();
     } else {
