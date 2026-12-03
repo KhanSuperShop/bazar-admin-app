@@ -1,36 +1,7 @@
-/* admin-pro-addon.js - খান সুপার শপ এডমিন প্রো (ফাইনাল ফিক্সড ভার্সন) */
+/* admin-pro-addon.js - সরাসরি _db ব্যবহার করে ১০০% এরর-মুক্ত ভার্সন */
 (function () {
   let allFetchedOrders = [];
   let currentOrderFilter = "ALL";
-  let cachedCreds = null;
-
-  async function getCreds() {
-    if (cachedCreds) return cachedCreds;
-    try {
-      const res = await fetch("admin-core.js");
-      const txt = await res.text();
-      const urlMatch = txt.match(/https:\/\/[a-zA-Z0-9-]+\.supabase\.co/);
-      const keyMatch = txt.match(/['"](eyJ[a-zA-Z0-9._-]+|sb_publishable_[a-zA-Z0-9._-]+)['"]/);
-      if (urlMatch && keyMatch) {
-        cachedCreds = { url: urlMatch[0], key: keyMatch[1] };
-        return cachedCreds;
-      }
-    } catch (e) {}
-    return null;
-  }
-
-  function getAdminToken(fallbackKey) {
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && k.includes("auth-token")) {
-          const parsed = JSON.parse(localStorage.getItem(k));
-          if (parsed && parsed.access_token) return parsed.access_token;
-        }
-      }
-    } catch (e) {}
-    return fallbackKey;
-  }
 
   function injectAdminProUI() {
     const monthSalesEl = document.getElementById("month-sales");
@@ -45,6 +16,7 @@
       }
     }
 
+    // বাকি খাতা ডান কলামের একদম উপরে যুক্ত করা
     const productListEl = document.getElementById("admin-product-list");
     if (productListEl && !document.getElementById("kss-admin-due-box")) {
       const rightColumn = productListEl.closest("div[style*='flex: 1.6']");
@@ -67,18 +39,12 @@
     }
   }
   async function fetchAndEnhanceOrders() {
-    const creds = await getCreds();
-    if (!creds) return;
-    const token = getAdminToken(creds.key);
-    try {
-      const res = await fetch(creds.url + "/rest/v1/orders?select=*&order=id.desc", {
-        headers: { "apikey": creds.key, "Authorization": "Bearer " + token }
-      });
-      if (res.ok) {
-        allFetchedOrders = await res.json();
-        renderFilteredOrders();
-      }
-    } catch (e) {}
+    if (typeof _db === "undefined") return;
+    const { data, error } = await _db.from("orders").select("*");
+    if (!error && Array.isArray(data)) {
+      allFetchedOrders = data.sort((a, b) => b.id - a.id);
+      renderFilteredOrders();
+    }
   }
 
   window.kssFilterOrders = function (type, btn) {
@@ -152,49 +118,38 @@
   window.kssLoadAdminDueLedger = async function () {
     const tbody = document.getElementById("admin-due-tbody");
     const totalDueEl = document.getElementById("admin-total-due");
-    const creds = await getCreds();
-    if (!tbody || !creds) return;
+    if (!tbody || typeof _db === "undefined") return;
 
-    const token = getAdminToken(creds.key);
-    try {
-      const res = await fetch(creds.url + "/rest/v1/pos_due_ledger?select=*&order=id.desc", {
-        headers: { "apikey": creds.key, "Authorization": "Bearer " + token }
-      });
-      const data = res.ok ? await res.json() : [];
-      const dues = Array.isArray(data) ? data.filter(d => d.status === "Unpaid") : [];
-      const totalDue = dues.reduce((sum, d) => sum + (Number(d.due_amount) || 0), 0);
-      if (totalDueEl) totalDueEl.innerText = totalDue;
-
-      if (dues.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="padding:12px; text-align:center; color:#666;">কোনো বাকি হিসাব নেই।</td></tr>';
-        return;
-      }
-
-      tbody.innerHTML = dues.map(d =>
-        '<tr>' +
-          '<td style="padding:8px; border:1px solid #ddd;">#' + (d.memo_no || "-") + '</td>' +
-          '<td style="padding:8px; border:1px solid #ddd;"><strong>' + d.customer_name + '</strong></td>' +
-          '<td style="padding:8px; border:1px solid #ddd;">' + (d.phone_number || "-") + '</td>' +
-          '<td style="padding:8px; border:1px solid #ddd;">' + new Date(d.created_at).toLocaleDateString("bn-BD") + '</td>' +
-          '<td style="padding:8px; border:1px solid #ddd; color:#dc3545; font-weight:bold;">৳' + d.due_amount + '</td>' +
-          '<td style="padding:8px; border:1px solid #ddd; text-align:center;"><button type="button" onclick="kssAdminMarkDuePaid(' + d.id + ')" style="background:#28a745; color:white; border:none; padding:5px 10px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold;">✅ পরিশোধ</button></td>' +
-        '</tr>'
-      ).join("");
-    } catch (e) {
+    const { data, error } = await _db.from("pos_due_ledger").select("*");
+    if (error || !Array.isArray(data)) {
       tbody.innerHTML = '<tr><td colspan="6" style="padding:12px; text-align:center; color:#666;">কোনো বাকি হিসাব নেই।</td></tr>';
+      return;
     }
+
+    const dues = data.filter(d => d.status === "Unpaid").sort((a, b) => b.id - a.id);
+    const totalDue = dues.reduce((sum, d) => sum + (Number(d.due_amount) || 0), 0);
+    if (totalDueEl) totalDueEl.innerText = totalDue;
+
+    if (dues.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" style="padding:12px; text-align:center; color:#666;">কোনো বাকি হিসাব নেই।</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = dues.map(d =>
+      '<tr>' +
+        '<td style="padding:8px; border:1px solid #ddd;">#' + (d.memo_no || "-") + '</td>' +
+        '<td style="padding:8px; border:1px solid #ddd;"><strong>' + d.customer_name + '</strong></td>' +
+        '<td style="padding:8px; border:1px solid #ddd;">' + (d.phone_number || "-") + '</td>' +
+        '<td style="padding:8px; border:1px solid #ddd;">' + new Date(d.created_at).toLocaleDateString("bn-BD") + '</td>' +
+        '<td style="padding:8px; border:1px solid #ddd; color:#dc3545; font-weight:bold;">৳' + d.due_amount + '</td>' +
+        '<td style="padding:8px; border:1px solid #ddd; text-align:center;"><button type="button" onclick="kssAdminMarkDuePaid(' + d.id + ')" style="background:#28a745; color:white; border:none; padding:5px 10px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold;">✅ পরিশোধ</button></td>' +
+      '</tr>'
+    ).join("");
   };
 
   window.kssAdminMarkDuePaid = async function (id) {
-    if (!confirm("কাস্টমার কি সম্পূর্ণ বাকি টাকা পরিশোধ করেছেন?")) return;
-    const creds = await getCreds();
-    if (!creds) return;
-    const token = getAdminToken(creds.key);
-    await fetch(creds.url + "/rest/v1/pos_due_ledger?id=eq." + id, {
-      method: "PATCH",
-      headers: { "apikey": creds.key, "Authorization": "Bearer " + token, "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "Paid" })
-    });
+    if (!confirm("কাস্টমার কি সম্পূর্ণ বাকি টাকা পরিশোধ করেছেন?") || typeof _db === "undefined") return;
+    await _db.from("pos_due_ledger").update({ status: "Paid" }).eq("id", id);
     kssLoadAdminDueLedger();
   };
 
@@ -208,8 +163,8 @@
   window.addEventListener("DOMContentLoaded", function () {
     injectAdminProUI();
     setTimeout(() => {
-fetchAndEnhanceOrders();
-kssLoadAdminDueLedger();
-}, 1500);
-});
+      fetchAndEnhanceOrders();
+      kssLoadAdminDueLedger();
+    }, 1500);
+  });
 })();
